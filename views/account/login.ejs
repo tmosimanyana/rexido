@@ -1,0 +1,11 @@
+<div class="page-intro"><p class="eyebrow">MY ACCOUNT</p><h1>Sign in</h1><p>See your shipments, saved addresses, invoices and receipts.</p></div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<form action="/account/login" method="post" class="panel stack-form narrow">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="next" value="<%= next %>">
+  <label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="<%= email %>">
+  <label for="password">Password</label><input id="password" name="password" type="password" required maxlength="300" autocomplete="current-password">
+  <button class="button primary" type="submit">Sign in</button>
+</form>
+<p class="hint">New to Rexido? <a href="/account/register?next=<%= encodeURIComponent(next) %>">Create an account</a>. Forgotten your password? <a href="/contact">Contact us</a> and we will help you get back in.</p>
+<p class="hint">Rexido staff sign in <a href="/staff/login">here</a>.</p>

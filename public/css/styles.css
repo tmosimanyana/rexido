@@ -270,3 +270,8 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
 .invoice-status { display: inline-block; padding: .1rem .45rem; border-radius: .25rem; font-size: .85rem; font-weight: 700; text-transform: capitalize; background: var(--teal-soft); color: var(--teal-dark); }
 .invoice-status.paid { background: #edf8f0; color: #1b532f; }
 .invoice-status.void { background: #fff0ee; color: #8a1d14; }
+.account-link { font-size: .9rem; font-weight: 700; }
+.saved-addresses { margin-bottom: 1rem; }
+.saved-addresses ul { margin-top: .6rem; }
+.parcel-links { font-size: .92rem; }
+h2.h3 { font-size: 1.125rem; }

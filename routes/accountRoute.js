@@ -1,0 +1,21 @@
+const express=require("express")
+const {limiter}=require("../utilities/security")
+module.exports=function accountRoute(c){
+  const router=express.Router()
+  router.get("/register",c.registerForm)
+  router.post("/register",limiter(10,60*60*1000),c.register)
+  router.get("/login",c.loginForm)
+  router.post("/login",limiter(10,15*60*1000,{onlyFailures:true}),c.login)
+  router.post("/logout",c.logout)
+  router.use(c.ensureCustomer)
+  router.get("/",c.home)
+  router.get("/addresses",c.addresses)
+  router.post("/addresses",limiter(60,15*60*1000),c.addAddress)
+  router.post("/addresses/:id/delete",c.deleteAddress)
+  router.get("/settings",c.settings)
+  router.post("/settings",c.updateProfile)
+  router.post("/password",limiter(10,15*60*1000,{onlyFailures:true}),c.changePassword)
+  router.get("/invoices/:number",c.invoice)
+  router.get("/receipts/:number",c.receipt)
+  return router
+}

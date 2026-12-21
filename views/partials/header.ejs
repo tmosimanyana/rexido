@@ -8,6 +8,7 @@
   </a>
   <div class="header-actions" id="tools">
     <a class="staff-link" href="/staff/login">Staff sign in</a>
+    <% if(customer){ %><a class="account-link" href="/account">My account</a><% }else{ %><a class="account-link" href="/account/login">Sign in</a><% } %>
     <a class="button primary small" href="/book">Book a parcel</a>
   </div>
 </header>

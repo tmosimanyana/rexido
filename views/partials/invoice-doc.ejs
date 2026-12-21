@@ -1,0 +1,24 @@
+<%# Shared invoice body. Expects: invoice, receiptBase ("/staff/receipts" or "/account/receipts"), staffView (bool). %>
+<% const day=iso=>new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Africa/Gaborone"}).format(new Date(iso)) %>
+<article class="document" aria-label="Invoice <%= invoice.number %>">
+  <%- include("doc-header", {kind:"INVOICE", number:invoice.number, issued:day(invoice.issued_at)}) %>
+  <% if(invoice.status==="void"){ %><p class="doc-stamp void">VOID – this booking was cancelled before payment<%= invoice.voided_at ? " on "+day(invoice.voided_at) : "" %>. Nothing is owed.</p><% } %>
+  <% if(invoice.status==="paid"){ %><p class="doc-stamp paid">PAID<%= invoice.paid_at ? " on "+day(invoice.paid_at) : "" %></p><% } %>
+  <div class="doc-parties">
+    <section><h2>Billed to</h2><p><%= invoice.sender_name %><br><%= invoice.sender_email %><br><%= invoice.sender_phone %></p></section>
+    <section><h2>Shipment</h2><p>Tracking number: <span class="tracking-code"><%= invoice.code %></span><br>From: <%= invoice.pickup %><br>To: <%= invoice.destination %><% if(invoice.parcel_description){ %><br>Contents: <%= invoice.parcel_description %><% } %></p></section>
+  </div>
+  <table class="doc-lines">
+    <thead><tr><th scope="col">Description</th><th scope="col" class="num">Amount (BWP)</th></tr></thead>
+    <tbody><tr><td><%= invoice.description %></td><td class="num"><%= money(invoice.amount_cents) %></td></tr></tbody>
+    <tfoot>
+      <tr><th scope="row">Total</th><td class="num"><%= money(invoice.amount_cents) %></td></tr>
+      <% for(const r of invoice.receipts){ %><tr><th scope="row">Paid <%= day(r.issued_at) %> · <a href="<%= receiptBase %>/<%= r.number %>"><%= r.number %></a><%= r.test ? " (test, no money received)" : "" %></th><td class="num">−<%= money(r.amount_cents) %></td></tr><% } %>
+      <tr class="doc-due"><th scope="row">Amount due</th><td class="num"><%= money(invoice.status==="unpaid" ? invoice.amount_cents : 0) %></td></tr>
+    </tfoot>
+  </table>
+  <% if(invoice.status==="unpaid"){ %><p>Pay with Orange Money from the tracking page: open <strong>Track &amp; Trace</strong> on our website and enter tracking number <span class="tracking-code"><%= invoice.code %></span>.</p><% } %>
+  <% if(invoice.status==="paid" && invoice.parcel_status==="Cancelled shipment"){ %><p class="notice no-print"><%= staffView ? "This shipment was cancelled after payment. Arrange the refund with the customer." : "This shipment was cancelled after payment. Rexido will contact you about your refund." %></p><% } %>
+  <footer class="doc-footer"><p>Thank you for choosing Rexido Couriers.</p></footer>
+</article>
+<script src="/js/print.js" defer></script>

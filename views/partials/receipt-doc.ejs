@@ -1,0 +1,17 @@
+<%# Shared full receipt body (staff and the customer's own account). Expects: receipt. %>
+<% const day=iso=>new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Africa/Gaborone"}).format(new Date(iso)) %>
+<article class="document" aria-label="Receipt <%= receipt.number %>">
+  <%- include("doc-header", {kind:"RECEIPT", number:receipt.number, issued:day(receipt.issued_at)}) %>
+  <% if(receipt.test){ %><p class="doc-stamp void">TEST RECEIPT – made in test mode. No money was received.</p><% } %>
+  <dl class="key-values doc-facts">
+    <div><dt>Received from</dt><dd><%= receipt.sender_name %></dd></div>
+    <div><dt>Amount received</dt><dd><%= money(receipt.amount_cents) %></dd></div>
+    <div><dt>Payment method</dt><dd><%= receipt.method %></dd></div>
+    <div><dt>Payment reference</dt><dd class="tracking-code"><%= receipt.reference %></dd></div>
+    <div><dt>For invoice</dt><dd><%= receipt.invoice_number %></dd></div>
+    <div><dt>Service</dt><dd><%= receipt.description %></dd></div>
+    <div><dt>Tracking number</dt><dd class="tracking-code"><%= receipt.code %></dd></div>
+  </dl>
+  <footer class="doc-footer"><p>Thank you for your payment.</p></footer>
+</article>
+<script src="/js/print.js" defer></script>

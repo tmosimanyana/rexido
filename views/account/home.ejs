@@ -1,0 +1,19 @@
+<%- include("_nav", {heading:"My shipments"}) %>
+<% if(!parcels.length){ %>
+  <div class="panel"><p>You have no shipments yet. Bookings you make while signed in appear here.</p><a class="button primary" href="/book">Book a courier</a></div>
+<% } %>
+<% for(const p of parcels){ %>
+  <article class="panel booking-card">
+    <div class="section-heading"><h2 class="tracking-code h3"><%= p.code %></h2><span class="status-tag <%= stages.includes(p.status) ? '' : 'closed' %>"><%= p.status %></span></div>
+    <p><strong><%= money(p.amount_cents) %></strong><%= p.status==="Booking received" ? " (estimate until confirmed)" : "" %> · Booked <%= date(p.created_at) %></p>
+    <p>To <strong><%= p.recipient_name %></strong> · <%= p.destination %></p>
+    <% if(p.exception){ %><p class="notice"><strong><%= issueLabels[p.exception] %>.</strong> Please <a href="/contact">contact us</a>.</p><% } %>
+    <p class="parcel-links">
+      <a href="/track?code=<%= p.code %>">Track</a>
+      <% if(p.status==="Awaiting payment" && ["unpaid","rejected"].includes(p.payment_state)){ %> · <a href="/payment/<%= p.code %>">Pay now</a><% } %>
+      <% if(p.invoice_number){ %> · <a href="/account/invoices/<%= p.invoice_number %>">Invoice <%= p.invoice_number %></a> (<%= p.invoice_status %>)<% } %>
+      <% if(p.receipt_number){ %> · <a href="/account/receipts/<%= p.receipt_number %>">Receipt</a><% } %>
+      · <a href="/book?repeat=<%= p.code %>">Book again</a>
+    </p>
+  </article>
+<% } %>

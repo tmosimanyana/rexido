@@ -1,0 +1,25 @@
+<%- include("_nav", {heading:"Saved addresses"}) %>
+<div class="two-column">
+  <section class="panel" aria-labelledby="address-list-title">
+    <h2 id="address-list-title">Your addresses (<%= addresses.length %>)</h2>
+    <% if(!addresses.length){ %><p>No saved addresses yet. Add one here, or tick "Save this address" when you book.</p><% } %>
+    <% for(const a of addresses){ %>
+      <article class="staff-ad">
+        <h3><%= a.label %></h3>
+        <p><%= a.contact_name %> · <%= a.contact_phone %><br><%= a.address %></p>
+        <p class="parcel-links"><a href="/book?from=<%= a.id %>">Send from here</a> · <a href="/book?to=<%= a.id %>">Send to here</a></p>
+        <form method="post" action="/account/addresses/<%= a.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Delete <span class="visually-hidden"><%= a.label %></span></button></form>
+      </article>
+    <% } %>
+  </section>
+  <form method="post" action="/account/addresses" class="panel stack-form" aria-labelledby="add-address-title">
+    <h2 id="add-address-title">Add an address</h2>
+    <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label for="label">Name for this address</label><input id="label" name="label" required maxlength="60" placeholder="e.g. Home, Office, Mum" value="<%= values.label || '' %>">
+    <label for="contactName">Contact name</label><input id="contactName" name="contactName" required maxlength="100" value="<%= values.contactName || '' %>">
+    <label for="contactPhone">Contact phone</label><input id="contactPhone" name="contactPhone" type="tel" required maxlength="30" value="<%= values.contactPhone || '' %>">
+    <label for="address">Address</label><textarea id="address" name="address" required maxlength="300" rows="3"><%= values.address || '' %></textarea>
+    <button type="submit" class="button primary">Save address</button>
+  </form>
+</div>

@@ -1,4 +1,15 @@
 <div class="page-intro"><p class="eyebrow">SEND A PARCEL</p><h1>Create your parcel booking</h1><p>Tell us where the parcel should be collected and delivered. You will receive a unique tracking number immediately. Staff will confirm the delivery zone and price before payment.</p></div>
+<% if(customer){ %>
+  <p class="hint">Booking as <strong><%= customer.full_name %></strong>. This booking will appear in <a href="/account">My shipments</a>.</p>
+  <% if(addresses.length){ %>
+    <details class="panel saved-addresses"><summary>Use a saved address</summary>
+      <ul class="clean-list"><% for(const a of addresses){ %><li><strong><%= a.label %></strong> – <%= a.address %> · <a href="/book?from=<%= a.id %>">Collect from here</a> · <a href="/book?to=<%= a.id %>">Deliver here</a></li><% } %></ul>
+      <p class="hint">Choosing an address reloads this form, so pick addresses before filling in the rest.</p>
+    </details>
+  <% } %>
+<% }else{ %>
+  <p class="hint"><a href="/account/login?next=%2Fbook">Sign in</a> or <a href="/account/register?next=%2Fbook">create an account</a> to save addresses and see all your shipments in one place. You can also book without an account.</p>
+<% } %>
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
 <form action="/book" method="post" class="panel booking-form">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -6,12 +17,14 @@
     <div><label for="senderName">Full name</label><input id="senderName" name="senderName" value="<%= values.senderName || '' %>" required maxlength="100" autocomplete="name"></div>
     <div><label for="email">Email</label><input id="email" name="email" type="email" value="<%= values.email || '' %>" required maxlength="254" autocomplete="email"></div>
     <div><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" value="<%= values.phone || '' %>" required maxlength="30" autocomplete="tel"></div>
-    <div><label for="pickup">Collection address</label><textarea id="pickup" name="pickup" required maxlength="300" rows="3"><%= values.pickup || '' %></textarea></div>
+    <div><label for="pickup">Collection address</label><textarea id="pickup" name="pickup" required maxlength="300" rows="3"><%= values.pickup || '' %></textarea>
+      <% if(customer){ %><label class="check-label"><input type="checkbox" name="saveFrom" value="yes" <%= values.saveFrom==="yes"?"checked":"" %>> Save this collection address</label><% } %></div>
   </div></fieldset>
   <fieldset><legend>Recipient</legend><div class="form-grid">
     <div><label for="recipientName">Recipient full name</label><input id="recipientName" name="recipientName" value="<%= values.recipientName || '' %>" required maxlength="100"></div>
     <div><label for="recipientPhone">Recipient phone number</label><input id="recipientPhone" name="recipientPhone" type="tel" value="<%= values.recipientPhone || '' %>" required maxlength="30"></div>
-    <div class="full"><label for="destination">Delivery address</label><textarea id="destination" name="destination" required maxlength="300" rows="3"><%= values.destination || '' %></textarea></div>
+    <div class="full"><label for="destination">Delivery address</label><textarea id="destination" name="destination" required maxlength="300" rows="3"><%= values.destination || '' %></textarea>
+      <% if(customer){ %><label class="check-label"><input type="checkbox" name="saveTo" value="yes" <%= values.saveTo==="yes"?"checked":"" %>> Save this delivery address</label><% } %></div>
   </div></fieldset>
   <fieldset><legend>Parcel details</legend><div class="form-grid">
     <div class="full"><label for="description">What are you sending?</label><input id="description" name="description" value="<%= values.description || '' %>" required maxlength="200" aria-describedby="description-hint"><p class="hint" id="description-hint">For example: documents, clothing, a phone in its box.</p></div>

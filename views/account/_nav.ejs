@@ -1,0 +1,10 @@
+<div class="page-intro dashboard-heading">
+  <div><p class="eyebrow">MY ACCOUNT</p><h1><%= heading %></h1><p>Signed in as <strong><%= customer.full_name %></strong> (<%= customer.email %>)</p></div>
+  <form method="post" action="/account/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button secondary" type="submit">Sign out</button></form>
+</div>
+<nav class="dashboard-nav" aria-label="Account pages">
+  <a href="/account" <% if(path==="/account"||path==="/account/"){ %>aria-current="page"<% } %>>My shipments</a>
+  <a href="/account/addresses" <% if(path==="/account/addresses"){ %>aria-current="page"<% } %>>Saved addresses</a>
+  <a href="/account/settings" <% if(path==="/account/settings"){ %>aria-current="page"<% } %>>Settings</a>
+  <a href="/book">Book a courier</a>
+</nav>

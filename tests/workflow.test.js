@@ -381,3 +381,100 @@ test("production refuses demo and manual mode without actual merchant code",()=>
   assert.throws(()=>createApp({production:true,paymentMode:"demo"}),/cannot run/)
   assert.throws(()=>createApp({paymentMode:"manual"}),/merchant code/)
 })
+// A minimal browser: keeps its own cookies and sends the CSRF token with every form.
+function client(base) {
+  const jar={}
+  async function request(url,{method="GET",data}={}) {
+    const headers={Cookie:Object.entries(jar).map(([k,v])=>k+"="+v).join("; ")}
+    let body
+    if(method==="POST"){
+      headers["Content-Type"]="application/x-www-form-urlencoded"
+      body=new URLSearchParams()
+      for(const [k,v] of Object.entries({...data,_csrf:jar.rexido_csrf})) for(const one of [].concat(v)) body.append(k,one)
+    }
+    const response=await fetch(base+url,{method,headers,body,redirect:"manual"})
+    for(const cookie of response.headers.getSetCookie()){const first=cookie.split(";")[0];const i=first.indexOf("=");jar[first.slice(0,i)]=first.slice(i+1)}
+    return {status:response.status,location:response.headers.get("location"),html:await response.text()}
+  }
+  return {jar,get:url=>request(url),post:(url,data)=>request(url,{method:"POST",data}),start:()=>request("/")}
+}
+test("customer accounts: register, book while signed in, saved addresses, own shipments and invoices only", async()=>{
+  const store=createStore(":memory:")
+  const {app}=createApp({store,paymentMode:"demo",adminPassword:"test-password-long"})
+  const server=app.listen(0,"127.0.0.1")
+  await new Promise(resolve=>server.on("listening",resolve))
+  const base="http://127.0.0.1:"+server.address().port
+  try {
+    const alice=client(base),bob=client(base),guest=client(base)
+    await alice.start();await bob.start();await guest.start()
+    const reg={fullName:"Alice Example",email:"Alice@Example.test",phone:"71111111",password:"alice-long-password",confirmPassword:"alice-long-password"}
+    assert.match((await alice.post("/account/register",{...reg,confirmPassword:"different-password"})).html,/do not match/)
+    assert.match((await alice.post("/account/register",{...reg,password:"short",confirmPassword:"short"})).html,/at least 12/)
+    const registered=await alice.post("/account/register",{...reg,next:"//evil.example/steal"})
+    assert.equal(registered.status,303);assert.equal(registered.location,"/account")   // off-site destinations are ignored
+    assert.match((await bob.post("/account/register",{...reg,email:"alice@example.test"})).html,/already exists/)
+    assert.equal((await bob.post("/account/register",{...reg,fullName:"Bob Example",email:"bob@example.test"})).status,303)
+
+    assert.match((await alice.get("/")).html,/href="\/account">My account/)
+    const loginRedirect=await guest.get("/account")
+    assert.equal(loginRedirect.status,303);assert.equal(loginRedirect.location,"/account/login?next=%2Faccount")
+
+    // Booking while signed in: details pre-filled, booking linked, addresses saved.
+    const form=(await alice.get("/book")).html
+    assert.match(form,/value="Alice Example"/);assert.match(form,/value="alice@example.test"/);assert.match(form,/Save this delivery address/)
+    const booking={...sample,senderName:"Alice Example",email:"alice@example.test",recipientName:"Gran",recipientPhone:"72222222",pickup:"Plot 1, Molepolole",destination:"Plot 9, Thamaga",saveFrom:"yes",saveTo:"yes"}
+    const booked=await alice.post("/book",booking)
+    const code=new URL(booked.location,base).searchParams.get("code")
+    const aliceId=store.findParcel(code).customer_id
+    assert.ok(aliceId)
+    const saved=store.listAddresses(aliceId)
+    assert.deepEqual(saved.map(a=>a.label).sort(),["Plot 1","Plot 9"])
+    await alice.post("/book",booking)                                                    // saving the same addresses again keeps one copy
+    assert.equal(store.listAddresses(aliceId).length,2)
+
+    // A guest booking with Alice's email is NOT linked to her account.
+    const guestBooked=await guest.post("/book",{...sample,email:"alice@example.test",pickup:"Guest pickup place"})
+    const guestCode=new URL(guestBooked.location,base).searchParams.get("code")
+    assert.equal(store.findParcel(guestCode).customer_id,null)
+    const home=(await alice.get("/account")).html
+    assert.match(home,new RegExp(code));assert.doesNotMatch(home,new RegExp(guestCode))
+    assert.doesNotMatch((await bob.get("/account")).html,new RegExp(code))
+
+    // Repeat a booking and use saved addresses; other people's records are ignored.
+    assert.match((await alice.get("/book?repeat="+code)).html,/Plot 9, Thamaga/)
+    assert.doesNotMatch((await bob.get("/book?repeat="+code)).html,/Plot 9, Thamaga/)
+    const gran=saved.find(a=>a.label==="Plot 9")
+    assert.match((await alice.get("/book?to="+gran.id)).html,/value="Gran"/)
+    assert.doesNotMatch((await bob.get("/book?to="+gran.id)).html,/value="Gran"/)
+    assert.equal((await bob.post("/account/addresses/"+gran.id+"/delete",{})).status,404)
+    assert.match((await alice.post("/account/addresses",{label:"Office",contactName:"Alice",contactPhone:"bad",address:"Main Mall"})).html,/valid contact phone/)
+    assert.equal((await alice.post("/account/addresses",{label:"Office",contactName:"Alice",contactPhone:"71111111",address:"Main Mall"})).status,303)
+    assert.equal((await alice.post("/account/addresses/"+gran.id+"/delete",{})).status,303)
+    assert.deepEqual(store.listAddresses(aliceId).map(a=>a.label).sort(),["Office","Plot 1"])
+
+    // Invoices and receipts: visible to their owner only.
+    store.confirmQuote(code,1);store.submitPayment(code,"","demo")
+    const parcelRow=store.customerParcels(aliceId).find(p=>p.code===code)
+    const invoice=await alice.get("/account/invoices/"+parcelRow.invoice_number)
+    assert.equal(invoice.status,200);assert.match(invoice.html,/Alice Example/);assert.match(invoice.html,/href="\/account\/receipts\/RCT-/)
+    assert.equal((await alice.get("/account/receipts/"+parcelRow.receipt_number)).status,200)
+    assert.equal((await bob.get("/account/invoices/"+parcelRow.invoice_number)).status,404)
+    assert.equal((await bob.get("/account/receipts/"+parcelRow.receipt_number)).status,404)
+    assert.match((await alice.get("/account")).html,/Receipt<\/a>/)
+
+    // Settings, password change (signs out other sessions), sign-in and sign-out.
+    assert.equal((await alice.post("/account/settings",{fullName:"Alice B. Example",phone:"73333333"})).status,303)
+    assert.match((await alice.get("/account/settings?saved=1")).html,/details have been saved/)
+    const aliceLaptop=client(base);await aliceLaptop.start()
+    assert.equal((await aliceLaptop.post("/account/login",{email:"ALICE@example.test",password:"wrong-password-x"})).status,401)
+    const laptopLogin=await aliceLaptop.post("/account/login",{email:"ALICE@example.test",password:"alice-long-password",next:"/book"})
+    assert.equal(laptopLogin.location,"/book")
+    assert.match((await alice.post("/account/password",{currentPassword:"alice-long-password",newPassword:"alice-new-password",confirmPassword:"alice-new-password"})).html,/password has been changed/)
+    assert.equal((await aliceLaptop.get("/account")).status,303)                       // signed out on the other device
+    assert.equal((await alice.get("/account")).status,200)                             // still signed in here
+    assert.equal((await alice.post("/account/logout",{})).status,303)
+    assert.equal((await alice.get("/account")).status,303)
+    // Staff and customer sign-ins are separate.
+    assert.equal((await alice.post("/staff/login",{username:"alice@example.test",password:"alice-new-password"})).status,401)
+  } finally {await new Promise(resolve=>server.close(resolve));store.db.close()}
+})

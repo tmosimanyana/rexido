@@ -43,6 +43,7 @@ npm test
 - app.js: Express configuration, static public files, EJS layout, middleware and routing.
 - views/layouts/layout.ejs: single HTML5 document wrapper.
 - views/partials: head, header, navigation, and footer, just like the CSE Motors project.
+- views/account: customer registration, sign-in, shipments, saved addresses, settings, invoices and receipts.
 - views: home, about, services, rates calculator (/rates), delivery zones, branches, business accounts, contact, international, careers, FAQs, complaints & claims, policies, booking, tracking, payment, enquiries, and staff views. Content marked "to be confirmed" or "being finalised" is waiting on Rexido's approved details.
 - models/company.js: the public address, phone numbers and email, used by the footer, contact and branches pages.
 - public/css/styles.css: all external CSS, default mobile styles with one larger-screen media query, plus media="screen" in the head link.
@@ -85,11 +86,19 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - On upgrade, parcels already priced or paid get invoices and receipts dated from their history.
 - Not printed until Rexido confirms them: VAT registration and rate, and the company registration number. Invoices show no VAT.
 
-## 6. Advertisements
+## 6. Customer accounts
+
+- Customers can register at /account/register with name, email, phone and a password (at least 12 characters, scrypt-hashed). Customer accounts and sessions are separate from staff accounts.
+- Signed in, the booking form is pre-filled with their details, and they can tick boxes to save the collection and delivery addresses. "My shipments" (/account) lists their parcels with status, price, tracking, payment, the full invoice and receipt, and "Book again". Saved addresses (/account/addresses) have "Send from here" and "Send to here" links that pre-fill the booking form. Settings change name, phone and password; changing the password signs out other devices.
+- Only bookings made while signed in are linked to an account. Earlier bookings are never matched by email address, because without email verification anyone could register someone else's address and see their parcels.
+- Customers can open only their own invoices, receipts, addresses and previous bookings; anything else shows "not found".
+- Not built yet, because they need an email service: email verification, password reset by email and changing the email address. The sign-in page asks customers to contact Rexido if they forget their password. Corporate accounts (business rates, several users, monthly statements) are also not built yet.
+
+## 7. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 7. Orange Money: test mode versus real payments
+## 8. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -109,18 +118,18 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 8. Before going live
+## 9. Before going live
 
 The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 9. Visual and usability tests
+## 10. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 
 Development checks completed in the build environment:
-- All 11 automated Node test cases pass, including the complete HTTP booking, staff accounts and permissions, payment simulation, tracking and ad flow.
+- All 12 automated Node test cases pass, including the complete HTTP booking, staff accounts and permissions, payment simulation, tracking and ad flow.
 - All 6 public pages rendered at 320, 390, 768 and 1280px without horizontal overflow or broken images.
 - axe-core WCAG 2/2.1 A and AA checks returned zero violations on the public pages at 390/1280px and on populated tracking, payment and staff dashboard pages at 320/1280px. This does not replace manual WAVE testing or an accessibility audit.
 - The real merchant payment flow was tested only with an in-memory simulated reference, not with a real Orange Money account.

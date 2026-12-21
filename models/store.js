@@ -5,6 +5,7 @@ const crypto = require("node:crypto")
 const { quote } = require("./rates")
 const { attachUsers } = require("./users")
 const { attachBilling } = require("./billing")
+const { attachCustomers } = require("./customers")
 
 // Main parcel journey. Indexes 0-2 are the booking and payment steps; 3 onward follow the parcel itself.
 const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Parcel collected", "Received at sorting centre", "Sorted and dispatched", "In transit", "Received at destination hub", "Out for delivery", "Delivered"]
@@ -66,7 +67,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   `)
   // Columns added after the first release; ALTER existing databases so older data files keep working.
   const parcelColumns = new Set(db.prepare("PRAGMA table_info(parcels)").all().map(c => c.name))
-  for (const [name, type] of [["description","TEXT NOT NULL DEFAULT ''"],["length_cm","REAL"],["width_cm","REAL"],["height_cm","REAL"],["collection_date","TEXT"],["exception","TEXT"],["assigned_driver_id","INTEGER"]])
+  for (const [name, type] of [["description","TEXT NOT NULL DEFAULT ''"],["length_cm","REAL"],["width_cm","REAL"],["height_cm","REAL"],["collection_date","TEXT"],["exception","TEXT"],["assigned_driver_id","INTEGER"],["customer_id","INTEGER"]])
     if (!parcelColumns.has(name)) db.exec(`ALTER TABLE parcels ADD COLUMN ${name} ${type}`)
   // "Collected" was renamed to match the brief's wording.
   db.prepare("UPDATE parcels SET status=? WHERE status='Collected'").run(STAGES[COLLECTED])
@@ -89,8 +90,9 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     return tx(() => {
       const q = quote(b.weight,b.zone), ref = code()
       const d = b.dimensions || {}
-      const r = run(`INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,description,length_cm,width_cm,height_cm,collection_date,kg,billable_kg,zone,amount_cents,status,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ref,b.senderName,b.email,b.phone,b.recipientName,b.recipientPhone,b.pickup,b.destination,b.description||"",d.length??null,d.width??null,d.height??null,b.collectionDate||null,q.kg,q.billableKg,q.zone,q.cents,STAGES[0],stamp())
+      // customerId links the booking to the signed-in customer's account, when there is one.
+      const r = run(`INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,description,length_cm,width_cm,height_cm,collection_date,kg,billable_kg,zone,amount_cents,status,created_at,customer_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ref,b.senderName,b.email,b.phone,b.recipientName,b.recipientPhone,b.pickup,b.destination,b.description||"",d.length??null,d.width??null,d.height??null,b.collectionDate||null,q.kg,q.billableKg,q.zone,q.cents,STAGES[0],stamp(),b.customerId??null)
       addEvent(Number(r.lastInsertRowid),STAGES[0])
       return findParcel(ref)
     })
@@ -249,8 +251,9 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     return i
   }
   const users = attachUsers(db, { run, get, all, tx, stamp })
+  const customers = attachCustomers(db, { run, get, all, tx, stamp })
   // Only the read functions are exposed; documents are issued by the parcel and payment steps above.
   const { issueInvoice, issueReceipt, voidUnpaidInvoice, backfill, ...billingQueries } = billing
-  return {db,...users,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
+  return {db,...users,...customers,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

@@ -1,0 +1,15 @@
+<div class="page-intro"><p class="eyebrow">MY ACCOUNT</p><h1>Create an account</h1><p>Save your addresses, book again in a few clicks, and keep your shipments, invoices and receipts in one place.</p></div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<form action="/account/register" method="post" class="panel stack-form narrow">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="next" value="<%= next %>">
+  <label for="fullName">Full name</label><input id="fullName" name="fullName" required maxlength="100" autocomplete="name" value="<%= values.fullName || '' %>">
+  <label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="<%= values.email || '' %>">
+  <label for="phone">Phone number</label><input id="phone" name="phone" type="tel" required maxlength="30" autocomplete="tel" value="<%= values.phone || '' %>">
+  <label for="password">Password</label><input id="password" name="password" type="password" required minlength="<%= minLength %>" maxlength="200" autocomplete="new-password" aria-describedby="password-hint">
+  <p class="hint" id="password-hint">At least <%= minLength %> characters. A short sentence you will remember works well.</p>
+  <label for="confirmPassword">Repeat password</label><input id="confirmPassword" name="confirmPassword" type="password" required minlength="<%= minLength %>" maxlength="200" autocomplete="new-password">
+  <p class="hint">Only bookings you make while signed in appear in your account. Read how we use your details in our <a href="/policies#privacy">privacy policy</a>.</p>
+  <button class="button primary" type="submit">Create account</button>
+</form>
+<p class="hint">Already have an account? <a href="/account/login?next=<%= encodeURIComponent(next) %>">Sign in</a>.</p>

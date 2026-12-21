@@ -7,6 +7,8 @@ const company=require("./models/company")
 const {headers,csrf}=require("./utilities/security")
 const {makePublic}=require("./controllers/publicController")
 const {makeStaff}=require("./controllers/staffController")
+const {makeAccount}=require("./controllers/accountController")
+const accountRoute=require("./routes/accountRoute")
 const pageRoute=require("./routes/pageRoute")
 const staffRoute=require("./routes/staffRoute")
 
@@ -40,9 +42,13 @@ function createApp(options={}) {
     res.locals.year=new Date().getFullYear()
     res.locals.date=(iso)=>new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Gaborone"}).format(new Date(iso))
     res.locals.paymentMode=paymentMode
+    res.locals.customer=null   // replaced by the signed-in customer, if any, once cookies are read
     next()
   })
   app.use(csrf(production))
+  const account=makeAccount(store,config)
+  app.use(account.loadCustomer)
+  app.use("/account",accountRoute(account))
   app.use("/",pageRoute(makePublic(store,config)))
   app.use("/staff",staffRoute(makeStaff(store,config)))
   app.use((req,res)=>res.status(404).render("message",{title:"Not found",heading:"Page not found",message:"The page you requested could not be found.",link:"/",linkText:"Return home"}))

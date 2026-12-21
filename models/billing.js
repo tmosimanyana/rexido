@@ -57,7 +57,7 @@ function attachBilling(db, { run, get, all, stamp }) {
       issueReceipt(get("SELECT * FROM parcels WHERE id=?", pay.parcel_id), pay, pay.verified_at || pay.created_at)
   }
 
-  const INVOICE_SELECT = `SELECT i.*, p.code, p.status AS parcel_status, p.sender_name, p.sender_email, p.sender_phone,
+  const INVOICE_SELECT = `SELECT i.*, p.code, p.customer_id, p.status AS parcel_status, p.sender_name, p.sender_email, p.sender_phone,
       p.pickup, p.destination, p.description AS parcel_description, p.collection_date
     FROM invoices i JOIN parcels p ON p.id=i.parcel_id`
   function listInvoices(status) {
@@ -70,7 +70,7 @@ function attachBilling(db, { run, get, all, stamp }) {
     return inv && { ...inv, receipts: all("SELECT * FROM receipts WHERE invoice_id=? ORDER BY id", inv.id) }
   }
   function getReceipt(number) {
-    return get(`SELECT r.*, i.number AS invoice_number, i.description, p.code, p.sender_name
+    return get(`SELECT r.*, i.number AS invoice_number, i.description, p.code, p.customer_id, p.sender_name
       FROM receipts r JOIN invoices i ON i.id=r.invoice_id JOIN parcels p ON p.id=i.parcel_id WHERE r.number=?`, String(number || "").toUpperCase())
   }
   const invoiceForParcel = parcelId => get("SELECT * FROM invoices WHERE parcel_id=?", parcelId)

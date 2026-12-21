@@ -12,9 +12,32 @@ function makePublic(store,config) {
   })
   const getString=x=>typeof x==="string"?x:""
   const quoteForm=(query)=>({weight:getString(query.weight),zone:getString(query.zone)||"1"})
-  const viewBook=(res,values,error=null,status=200)=>{
+  const viewBook=(req,res,values,error=null,status=200)=>{
     const now=new Date()
-    res.status(status).render("book",{title:"Book a parcel",values,error,minDate:botswanaDate(now),maxDate:botswanaDate(new Date(now.getTime()+MAX_DAYS_AHEAD*86400000))})
+    res.status(status).render("book",{title:"Book a parcel",values,error,addresses:req.customer?store.listAddresses(req.customer.id):[],
+      minDate:botswanaDate(now),maxDate:botswanaDate(new Date(now.getTime()+MAX_DAYS_AHEAD*86400000))})
+  }
+  // Starting values for the booking form: the signed-in customer's details, then a previous booking
+  // to repeat (?repeat=RX-…), then saved addresses (?from=ID, ?to=ID). Only the customer's own records are used.
+  function bookingStart(req) {
+    const values=quoteForm(req.query), c=req.customer
+    if(!c) return values
+    Object.assign(values,{senderName:c.full_name,email:c.email,phone:c.phone})
+    const previous=store.customerParcel(c.id,getString(req.query.repeat))
+    if(previous) Object.assign(values,{senderName:previous.sender_name,email:previous.sender_email,phone:previous.sender_phone,
+      recipientName:previous.recipient_name,recipientPhone:previous.recipient_phone,pickup:previous.pickup,destination:previous.destination,
+      description:previous.description,weight:String(previous.kg),zone:String(previous.zone)})
+    const from=store.getAddress(c.id,getString(req.query.from)), to=store.getAddress(c.id,getString(req.query.to))
+    if(from) Object.assign(values,{senderName:from.contact_name,phone:from.contact_phone,pickup:from.address})
+    if(to) Object.assign(values,{recipientName:to.contact_name,recipientPhone:to.contact_phone,destination:to.address})
+    return values
+  }
+  // Saves the booking's addresses to the customer's address book when they ticked the boxes.
+  // A failure here (for example a full address book) does not undo the booking.
+  function saveBookingAddresses(req,b) {
+    const save=(label,contactName,contactPhone,address)=>{try{store.addAddress(req.customer.id,{label:label.slice(0,60),contactName,contactPhone,address})}catch{}}
+    if(req.body.saveFrom==="yes") save(b.pickup.split(/[,\n]/)[0].trim()||"Collection address",b.senderName,b.phone,b.pickup)
+    if(req.body.saveTo==="yes") save(b.destination.split(/[,\n]/)[0].trim()||"Delivery address",b.recipientName,b.recipientPhone,b.destination)
   }
   // Enquiry forms: URL key -> stored kind, the view that hosts the form, and its page title.
   const FORMS={
@@ -45,14 +68,15 @@ function makePublic(store,config) {
       res.status(error?400:200).render("rates",{title:"Calculate delivery costs",rows,values,result,error})
     },
     about(req,res){res.render("about",{title:"About Rexido Couriers"})},
-    book(req,res){ viewBook(res,quoteForm(req.query)) },
+    book(req,res){ if(req.customer)res.set("Cache-Control","no-store"); viewBook(req,res,bookingStart(req)) },
     createBooking(req,res) {
       try {
         const b=bookingFields(req.body)
         quote(b.weight,b.zone)
-        const p=store.createParcel(b)
+        const p=store.createParcel({...b,customerId:req.customer?.id})
+        if(req.customer) saveBookingAddresses(req,b)
         res.redirect(303,"/track?code="+encodeURIComponent(p.code)+"&booked=1")
-      } catch(e) { viewBook(res,req.body,e.message,400) }
+      } catch(e) { viewBook(req,res,req.body,e.message,400) }
     },
     tracking(req,res) {
       res.set("Cache-Control","no-store")
