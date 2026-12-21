@@ -17,5 +17,7 @@ module.exports=function accountRoute(c){
   router.post("/password",limiter(10,15*60*1000,{onlyFailures:true}),c.changePassword)
   router.get("/invoices/:number",c.invoice)
   router.get("/receipts/:number",c.receipt)
+  router.get("/shipments/:code/delivery",c.delivery)
+  router.get("/shipments/:code/delivery/:kind(photo|signature)",c.deliveryImage)
   return router
 }

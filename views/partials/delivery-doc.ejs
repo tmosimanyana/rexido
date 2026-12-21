@@ -1,0 +1,21 @@
+<%# Shared proof-of-delivery page body. Expects: parcel, delivery, imageBase, backLink, backText. %>
+<% const when=iso=>new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeStyle:"short",timeZone:"Africa/Gaborone"}).format(new Date(iso)) %>
+<nav class="doc-actions no-print" aria-label="Proof of delivery actions"><a href="<%= backLink %>"><%= backText %></a><button type="button" class="button secondary small" data-print>Print or save as PDF</button></nav>
+<article class="document" aria-label="Proof of delivery for <%= parcel.code %>">
+  <%- include("doc-header", {kind:"PROOF OF DELIVERY", number:parcel.code, issued:when(delivery.recorded_at)}) %>
+  <dl class="key-values doc-facts">
+    <div><dt>Tracking number</dt><dd class="tracking-code"><%= parcel.code %></dd></div>
+    <div><dt>Delivered</dt><dd><%= when(delivery.recorded_at) %></dd></div>
+    <div><dt>Received by</dt><dd><%= delivery.received_by %></dd></div>
+    <div><dt>Relationship</dt><dd><%= delivery.relationship_label %></dd></div>
+    <div><dt>Delivered to</dt><dd><%= parcel.destination %></dd></div>
+    <div><dt>Contents</dt><dd><%= parcel.description || "Not stated" %></dd></div>
+  </dl>
+  <div class="pod-images">
+    <% if(delivery.has_signature){ %><figure><img src="<%= imageBase %>/signature" alt="Signature of <%= delivery.received_by %>"><figcaption>Signature</figcaption></figure><% } %>
+    <% if(delivery.has_photo){ %><figure><img src="<%= imageBase %>/photo" alt="Photo taken at delivery"><figcaption>Delivery photo</figcaption></figure><% } %>
+  </div>
+  <% if(!delivery.has_signature && !delivery.has_photo){ %><p class="hint">No signature or photo was taken for this delivery.</p><% } %>
+  <footer class="doc-footer"><p>Recorded by Rexido Couriers at the time of delivery.</p></footer>
+</article>
+<script src="/js/print.js" defer></script>

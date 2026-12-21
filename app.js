@@ -31,7 +31,6 @@ function createApp(options={}) {
   app.use(expressLayouts)
   app.use(headers)
   app.use(express.static(path.join(__dirname,"public"),{index:false}))
-  app.use(express.urlencoded({extended:false,limit:"15kb"}))
   app.use((req,res,next)=>{
     res.locals.money=money
     res.locals.company=company
@@ -45,6 +44,12 @@ function createApp(options={}) {
     res.locals.customer=null   // replaced by the signed-in customer, if any, once cookies are read
     next()
   })
+  // Forms are small, except proof of delivery, which carries a photo and signature. The larger limit
+  // applies only to that form and only when a staff sign-in cookie is present.
+  const smallForms=express.urlencoded({extended:false,limit:"15kb"})
+  const deliveryForm=express.urlencoded({extended:false,limit:"2500kb"})
+  const staffCookie=production?"__Host-rexido_staff=":"rexido_staff="
+  app.use((req,res,next)=>/^\/staff\/parcel\/[^/]+\/deliver$/.test(req.path) && String(req.headers.cookie||"").includes(staffCookie) ? deliveryForm(req,res,next) : smallForms(req,res,next))
   app.use(csrf(production))
   const account=makeAccount(store,config)
   app.use(account.loadCustomer)
@@ -53,8 +58,9 @@ function createApp(options={}) {
   app.use("/staff",staffRoute(makeStaff(store,config)))
   app.use((req,res)=>res.status(404).render("message",{title:"Not found",heading:"Page not found",message:"The page you requested could not be found.",link:"/",linkText:"Return home"}))
   app.use((err,req,res,next)=>{
-    console.error("Request failed:",err.message)
     if(res.headersSent)return next(err)
+    if(err.type==="entity.too.large") return res.status(413).render("message",{title:"Too large",heading:"That form was too large to send",message:"Please go back and try again with less text or a smaller photo.",link:"/",linkText:"Return home"})
+    console.error("Request failed:",err.message)
     res.status(500).render("message",{title:"Something went wrong",heading:"Something went wrong",message:"Please try again later.",link:"/",linkText:"Return home"})
   })
   return {app,store}

@@ -275,3 +275,12 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
 .saved-addresses ul { margin-top: .6rem; }
 .parcel-links { font-size: .92rem; }
 h2.h3 { font-size: 1.125rem; }
+.pod-form { margin: .85rem 0; background: var(--teal-soft); }
+.pod-form h4 { margin-bottom: .2rem; }
+.signature-field { border: 0; padding: 0; margin: .4rem 0; }
+.signature-pad { display: block; width: 100%; max-width: 36rem; height: auto; aspect-ratio: 3 / 1; border: 1px solid #718697; border-radius: .35rem; background: white; touch-action: none; margin-bottom: .45rem; }
+.photo-preview { max-width: 16rem; border-radius: .35rem; border: 1px solid var(--line); }
+.pod-images { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+.pod-images figure { margin: 0; }
+.pod-images img { max-width: min(100%, 24rem); border: 1px solid var(--line); border-radius: .35rem; background: white; }
+.pod-images figcaption { font-size: .85rem; color: var(--muted); }

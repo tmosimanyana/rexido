@@ -27,3 +27,6 @@ img { max-width: 100%; }
 .doc-footer { margin-top: 2rem; border-top: 1px solid #999; padding-top: .4rem; font-size: 9pt; }
 .tracking-code { font-family: "Courier New", monospace; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+.pod-images { display: flex; gap: 1rem; flex-wrap: wrap; }
+.pod-images figure { margin: 0; }
+.pod-images img { max-width: 8cm; border: 1px solid #999; }

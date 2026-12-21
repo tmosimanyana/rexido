@@ -3,6 +3,7 @@
 <% if(mode==="demo"){ %><p class="notice"><strong>Test mode.</strong> Payment simulations do not transfer real funds.</p><% } %>
 <% const sections=[can("reports.view")&&["overview","Overview"],(can("parcels.view")||ownJobs)&&["parcels",ownJobs?"My jobs":"Parcels"],can("ads.manage")&&["ads","Advertisements"],can("enquiries.view")&&["inquiries","Enquiries"]].filter(Boolean) %>
 <% if(sections.length>1){ %><nav class="dashboard-nav" aria-label="Dashboard sections"><% for(const [id,label] of sections){ %><a href="#<%= id %>"><%= label %></a><% } %></nav><% } %>
+<script src="/js/pod.js" defer></script>
 <% if(!sections.length){ %><p class="notice">Your role has no dashboard sections yet. Ask an administrator if you need access.</p><% } %>
 
 <% if(summary){ %>
@@ -60,7 +61,29 @@
       <div class="notice">Reference: <strong><%= p.latestPayment.reference %></strong> · Expected amount: <strong><%= money(p.latestPayment.amount_cents) %></strong>. Verify the transaction in the official merchant portal before approval.</div>
       <form method="post" action="/staff/parcel/<%= p.code %>/payment" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><label class="check-label"><input type="checkbox" name="checked" value="yes"> I personally confirmed the merchant, transaction reference and exact amount in Orange Money records.</label><div class="button-row"><button type="submit" name="decision" value="approve" class="button primary">Verify payment</button><button type="submit" name="decision" value="reject" class="button secondary">Reject reference</button></div></form>
     <% } %>
-    <% if(p.next && can(stagePermission[p.next]) && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
+    <% if(p.next && can(stagePermission[p.next]) && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %>
+      <% if(p.next==="Delivered"){ %>
+        <form method="post" action="/staff/parcel/<%= p.code %>/deliver" class="panel stack-form pod-form" data-pod aria-labelledby="pod-title-<%= p.id %>">
+          <h4 id="pod-title-<%= p.id %>">Proof of delivery</h4>
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label for="receivedBy-<%= p.id %>">Received by (full name)</label><input id="receivedBy-<%= p.id %>" name="receivedBy" required minlength="2" maxlength="100" autocomplete="off">
+          <label for="relationship-<%= p.id %>">Who is this?</label><select id="relationship-<%= p.id %>" name="relationship" required><% for(const [k,l] of Object.entries(relationships)){ %><option value="<%= k %>"><%= l %></option><% } %></select>
+          <div class="pod-extras" hidden>
+            <fieldset class="signature-field"><legend>Signature (optional)</legend>
+              <canvas class="signature-pad" width="600" height="200" aria-label="Signature pad. Ask the person who received the parcel to sign with a finger." role="img"></canvas>
+              <button type="button" class="button secondary small" data-clear-signature>Clear signature</button>
+              <input type="hidden" name="signature">
+            </fieldset>
+            <label for="photo-<%= p.id %>">Delivery photo (optional)</label>
+            <input id="photo-<%= p.id %>" type="file" accept="image/*" capture="environment" data-photo-input>
+            <img class="photo-preview" alt="Preview of the delivery photo" hidden>
+            <input type="hidden" name="photo">
+            <p class="hint" data-photo-status aria-live="polite"></p>
+          </div>
+          <button type="submit" class="button primary">Mark as Delivered</button>
+        </form>
+      <% }else{ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
+    <% } %>
     <% if(p.exception){ %>
       <div class="notice"><strong>Open issue: <%= issueLabels[p.exception] %>.</strong> The parcel cannot move on until the issue is resolved.</div>
       <% if(can("issues.clear")){ %><form method="post" action="/staff/parcel/<%= p.code %>/issue/clear"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary">Mark issue resolved</button></form><% } %>
@@ -73,7 +96,7 @@
       </form>
       <% if(issues.includes("cancelled") && p.payment_state!=="unpaid"){ %><p class="hint">A payment has been submitted for this parcel. If you cancel it, arrange any refund separately.</p><% } %>
     <% } %>
-    <p class="parcel-links"><a href="/track?code=<%= p.code %>">Public tracking page</a><% if(p.invoice_number && can("invoices.view")){ %> · <a href="/staff/invoices/<%= p.invoice_number %>">Invoice <%= p.invoice_number %></a> (<%= p.invoice_status %>)<% } %></p>
+    <p class="parcel-links"><a href="/track?code=<%= p.code %>">Public tracking page</a><% if(p.status==="Delivered" && p.has_delivery && can("parcels.view")){ %> · <a href="/staff/parcel/<%= p.code %>/delivery">Proof of delivery</a><% } %><% if(p.invoice_number && can("invoices.view")){ %> · <a href="/staff/invoices/<%= p.invoice_number %>">Invoice <%= p.invoice_number %></a> (<%= p.invoice_status %>)<% } %></p>
  </article><% } %>
 </section>
 <% } %>

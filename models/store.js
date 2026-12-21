@@ -79,6 +79,14 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     try { const v = fn(); db.exec("COMMIT"); return v }
     catch (e) { db.exec("ROLLBACK"); throw e }
   }
+  // Proof of delivery: one per delivered parcel. Images are kept in the database (so they are in every backup)
+  // and are only ever served to signed-in staff or the parcel's account owner.
+  db.exec(`CREATE TABLE IF NOT EXISTS deliveries (
+    id INTEGER PRIMARY KEY, parcel_id INTEGER NOT NULL UNIQUE REFERENCES parcels(id),
+    received_by TEXT NOT NULL, relationship TEXT NOT NULL,
+    recorded_by_id INTEGER, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
+    photo BLOB, photo_type TEXT, signature BLOB, signature_type TEXT
+  )`)
   const billing = attachBilling(db, { run, get, all, stamp })
   billing.backfill()
   function addEvent(id, label) { run("INSERT INTO events(parcel_id,label,created_at) VALUES(?,?,?)", id,label,stamp()) }
@@ -104,6 +112,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     const { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception } = p
     return { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception,
       receipt: billing.latestReceiptForParcel(p.id) || null,
+      delivered_with_proof: !!get("SELECT 1 FROM deliveries WHERE parcel_id=?", p.id),
       events: all("SELECT label,created_at FROM events WHERE parcel_id=? ORDER BY id DESC", p.id) }
   }
   function confirmQuote(ref, zone) {
@@ -154,17 +163,44 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   // A driver's job ends when they hand the parcel in at the sorting centre, or when it is delivered.
   const ENDS_DRIVER_JOB = new Set(["Received at sorting centre", "Delivered"])
   // guard(nextStage, parcel) may throw to refuse the move, e.g. when the signed-in role may not record that stage.
-  function progress(ref, mode, guard) {
+  // Moves a parcel to its next stage. The final step, Delivered, needs proof of delivery (see deliver).
+  function advance(ref, mode, guard, pod) {
+    const p = findParcel(ref)
+    if (p?.exception) throw new Error("Resolve the open issue before moving this parcel on.")
+    const next = nextStage(p)
+    if (!next ||(p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
+    if (next === "Delivered" && !pod) throw new Error("Record proof of delivery to mark this parcel delivered.")
+    if (pod && next !== "Delivered") throw new Error("This parcel is not out for delivery.")
+    guard?.(next, p)
+    run("UPDATE parcels SET status=?,assigned_driver_id=? WHERE id=?",next,ENDS_DRIVER_JOB.has(next)?null:p.assigned_driver_id,p.id)
+    addEvent(p.id,next)
+    return { next, p }
+  }
+  function progress(ref, mode, guard) { return tx(() => advance(ref, mode, guard).next) }
+  const RELATIONSHIPS = { recipient: "Recipient", family: "Family member", colleague: "Colleague or reception", neighbour: "Neighbour", other: "Other" }
+  // pod: { receivedBy, relationship, photo: {type,data}|null, signature: {type,data}|null, recordedBy: {id, username} }
+  function deliver(ref, mode, pod, guard) {
+    const receivedBy = String(pod?.receivedBy ?? "").trim()
+    if (receivedBy.length < 2 || receivedBy.length > 100) throw new Error("Enter the name of the person who received the parcel.")
+    if (!Object.hasOwn(RELATIONSHIPS, pod.relationship)) throw new Error("Choose who received the parcel.")
     return tx(() => {
-      const p = findParcel(ref)
-      if (p?.exception) throw new Error("Resolve the open issue before moving this parcel on.")
-      const next = nextStage(p)
-      if (!next ||(p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
-      guard?.(next, p)
-      run("UPDATE parcels SET status=?,assigned_driver_id=? WHERE id=?",next,ENDS_DRIVER_JOB.has(next)?null:p.assigned_driver_id,p.id)
-      addEvent(p.id,next)
-      return next
+      const { p } = advance(ref, mode, guard, pod)
+      run("INSERT INTO deliveries(parcel_id,received_by,relationship,recorded_by_id,recorded_by,recorded_at,photo,photo_type,signature,signature_type) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        p.id, receivedBy, pod.relationship, pod.recordedBy?.id ?? null, pod.recordedBy?.username ?? "unknown", stamp(),
+        pod.photo?.data ?? null, pod.photo?.type ?? null, pod.signature?.data ?? null, pod.signature?.type ?? null)
+      addEvent(p.id, "Proof of delivery recorded")
+      return { receivedBy, relationship: RELATIONSHIPS[pod.relationship], photo: !!pod.photo, signature: !!pod.signature }
     })
+  }
+  // Proof-of-delivery details for a parcel, without the image bytes.
+  function getDelivery(parcelId) {
+    const d = get("SELECT id,parcel_id,received_by,relationship,recorded_by,recorded_at,photo IS NOT NULL AS has_photo,signature IS NOT NULL AS has_signature FROM deliveries WHERE parcel_id=?", parcelId)
+    return d ? { ...d, relationship_label: RELATIONSHIPS[d.relationship] || d.relationship } : null
+  }
+  function getDeliveryImage(parcelId, kind) {
+    if (!["photo", "signature"].includes(kind)) return null
+    const row = get(`SELECT ${kind} AS data, ${kind}_type AS type FROM deliveries WHERE parcel_id=?`, parcelId)
+    return row?.data ? { data: Buffer.from(row.data), type: row.type } : null
   }
   function recordIssue(ref, key, guard) {
     return tx(() => {
@@ -224,8 +260,8 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   // All parcels, or with driverId only those assigned to that driver.
   function listParcels({ driverId } = {}) {
     const rows = driverId
-      ? all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id WHERE p.assigned_driver_id=? ORDER BY p.collection_date, p.id", Number(driverId))
-      : all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id ORDER BY p.id DESC LIMIT 150")
+      ? all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status,EXISTS(SELECT 1 FROM deliveries d WHERE d.parcel_id=p.id) AS has_delivery FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id WHERE p.assigned_driver_id=? ORDER BY p.collection_date, p.id", Number(driverId))
+      : all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status,EXISTS(SELECT 1 FROM deliveries d WHERE d.parcel_id=p.id) AS has_delivery FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id ORDER BY p.id DESC LIMIT 150")
     return rows.map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
   }
   function activeAds() { return all("SELECT id,kind,title,description,url FROM ads WHERE active=1 ORDER BY id DESC LIMIT 12") }
@@ -254,6 +290,6 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   const customers = attachCustomers(db, { run, get, all, tx, stamp })
   // Only the read functions are exposed; documents are issued by the parcel and payment steps above.
   const { issueInvoice, issueReceipt, voidUnpaidInvoice, backfill, ...billingQueries } = billing
-  return {db,...users,...customers,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
+  return {db,...users,...customers,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,deliver,getDelivery,getDeliveryImage,RELATIONSHIPS,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

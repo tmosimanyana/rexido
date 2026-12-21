@@ -69,6 +69,17 @@ function makeAccount(store,config) {
         settingsPage(req,res,{notice:"Your password has been changed. You have been signed out on other devices."})
       } catch(e) { settingsPage(req,res,{error:e.message,status:400}) }
     },
+    // Proof of delivery for the customer's own delivered parcel.
+    delivery(req,res,next){
+      const p=store.customerParcel(req.customer.id,req.params.code), d=p&&store.getDelivery(p.id)
+      if(!d) return next()
+      res.render("account/delivery",{title:"Proof of delivery "+p.code,parcel:p,delivery:d,imageBase:"/account/shipments/"+p.code+"/delivery",backLink:"/account",backText:"My shipments"})
+    },
+    deliveryImage(req,res,next){
+      const p=store.customerParcel(req.customer.id,req.params.code), img=p&&store.getDeliveryImage(p.id,req.params.kind)
+      if(!img) return next()
+      res.set({"Content-Type":img.type,"Cache-Control":"private, no-store","Content-Disposition":"inline"}).send(img.data)
+    },
     // Invoices and receipts are shown only for the customer's own parcels; anything else is "not found".
     invoice(req,res,next){
       const invoice=store.getInvoice(req.params.number)

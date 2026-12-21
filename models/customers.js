@@ -99,7 +99,8 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
   // The customer's own parcels, newest first, with their invoice and latest receipt.
   function customerParcels(customerId) {
     return all(`SELECT p.*, i.number AS invoice_number, i.status AS invoice_status,
-        (SELECT r.number FROM receipts r WHERE r.invoice_id=i.id ORDER BY r.id DESC LIMIT 1) AS receipt_number
+        (SELECT r.number FROM receipts r WHERE r.invoice_id=i.id ORDER BY r.id DESC LIMIT 1) AS receipt_number,
+        EXISTS(SELECT 1 FROM deliveries d WHERE d.parcel_id=p.id) AS has_delivery
       FROM parcels p LEFT JOIN invoices i ON i.parcel_id=p.id WHERE p.customer_id=? ORDER BY p.id DESC LIMIT 200`, Number(customerId))
   }
   const customerParcel = (customerId, code) => get("SELECT * FROM parcels WHERE customer_id=? AND code=?", Number(customerId), String(code || "").trim().toUpperCase()) || null

@@ -13,6 +13,7 @@
       <% if(p.status==="Awaiting payment" && ["unpaid","rejected"].includes(p.payment_state)){ %> · <a href="/payment/<%= p.code %>">Pay now</a><% } %>
       <% if(p.invoice_number){ %> · <a href="/account/invoices/<%= p.invoice_number %>">Invoice <%= p.invoice_number %></a> (<%= p.invoice_status %>)<% } %>
       <% if(p.receipt_number){ %> · <a href="/account/receipts/<%= p.receipt_number %>">Receipt</a><% } %>
+      <% if(p.has_delivery){ %> · <a href="/account/shipments/<%= p.code %>/delivery">Proof of delivery</a><% } %>
       · <a href="/book?repeat=<%= p.code %>">Book again</a>
     </p>
   </article>

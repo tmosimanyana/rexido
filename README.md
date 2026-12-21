@@ -77,7 +77,13 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - Driver jobs: Operations Managers, Branch Managers and Transport Managers assign a parcel to an active driver from its card on the dashboard. Drivers see only their own jobs ("My jobs"), with the collection or delivery address, the contact's phone number and an "Open in maps" link, and can update only those parcels. A job ends automatically when the parcel reaches the sorting centre, is delivered, or is returned or cancelled; the next leg needs a new assignment. Removing someone's Driver role or deactivating them unassigns their jobs.
 - Not built yet: fleet records and branch-level data separation (Branch Managers see every branch's parcels).
 
-## 5. Invoices and receipts
+## 5. Proof of delivery
+
+- A parcel can only be marked Delivered with proof of delivery. On the dashboard, the last step is a form: the name of the person who received the parcel and who they are (recipient, family member, colleague or reception, neighbour, other), plus an optional signature drawn on screen and an optional photo. Without JavaScript the signature and photo are hidden and the name alone is recorded.
+- Photos are shrunk in the browser to a JPEG of at most 1280 px before upload. The server accepts only real JPEG or PNG files (checked by their contents), up to 1.5 MB for a photo and 300 KB for a signature. Only this form, from a signed-in staff member, may be larger than the usual 15 KB.
+- Proof of delivery is stored in the database (so it is in every backup) and shown as a printable page to staff with parcel access and to the customer, in My shipments, if they booked while signed in. Images are served only to them and are never cached. The public tracking page only says that proof of delivery was recorded.
+
+## 6. Invoices and receipts
 
 - An invoice (INV-000001, INV-000002, …) is issued automatically when staff confirm a parcel's price. Its amount and wording are fixed at that moment. A receipt (RCT-000001, …) is issued when a payment is verified and marks the invoice paid. Cancelling a booking before payment voids its invoice. Numbers are sequential and never reused.
 - Staff with the invoices permission (Director, Finance, Operations Manager, Branch Manager, Customer Service) see /staff/invoices: outstanding and received totals, void invoices, refunds to arrange for shipments cancelled after payment, and every invoice. Invoices and receipts open as printable pages; "Print or save as PDF" uses the browser's print dialog.
@@ -86,7 +92,7 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - On upgrade, parcels already priced or paid get invoices and receipts dated from their history.
 - Not printed until Rexido confirms them: VAT registration and rate, and the company registration number. Invoices show no VAT.
 
-## 6. Customer accounts
+## 7. Customer accounts
 
 - Customers can register at /account/register with name, email, phone and a password (at least 12 characters, scrypt-hashed). Customer accounts and sessions are separate from staff accounts.
 - Signed in, the booking form is pre-filled with their details, and they can tick boxes to save the collection and delivery addresses. "My shipments" (/account) lists their parcels with status, price, tracking, payment, the full invoice and receipt, and "Book again". Saved addresses (/account/addresses) have "Send from here" and "Send to here" links that pre-fill the booking form. Settings change name, phone and password; changing the password signs out other devices.
@@ -94,11 +100,11 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - Customers can open only their own invoices, receipts, addresses and previous bookings; anything else shows "not found".
 - Not built yet, because they need an email service: email verification, password reset by email and changing the email address. The sign-in page asks customers to contact Rexido if they forget their password. Corporate accounts (business rates, several users, monthly statements) are also not built yet.
 
-## 7. Advertisements
+## 8. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 8. Orange Money: test mode versus real payments
+## 9. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -118,13 +124,13 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 9. Before going live
+## 10. Before going live
 
 The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 10. Visual and usability tests
+## 11. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 

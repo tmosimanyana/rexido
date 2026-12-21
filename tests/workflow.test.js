@@ -26,7 +26,12 @@ test("parcel journey follows the brief's stages; problems pause it; outcomes end
     const pay=p=>{store.confirmQuote(p.code,1);store.submitPayment(p.code,"OM-"+p.code.slice(3,12),"manual");store.verifyPayment(p.code,true)}
     const p=store.createParcel(sample);pay(p)
     const seen=[]
-    for(let i=0;i<7;i++){store.progress(p.code,"manual");seen.push(store.findParcel(p.code).status)}
+    for(let i=0;i<6;i++){store.progress(p.code,"manual");seen.push(store.findParcel(p.code).status)}
+    assert.throws(()=>store.progress(p.code,"manual"),/proof of delivery/)                // Delivered needs proof
+    assert.throws(()=>store.deliver(p.code,"manual",{receivedBy:"X",relationship:"recipient"}),/name of the person/)
+    assert.throws(()=>store.deliver(p.code,"manual",{receivedBy:"Kago Molefe",relationship:"stranger"}),/who received/)
+    store.deliver(p.code,"manual",{receivedBy:"Kago Molefe",relationship:"family",recordedBy:{id:null,username:"tester"}})
+    seen.push(store.findParcel(p.code).status)
     assert.deepEqual(seen,["Parcel collected","Received at sorting centre","Sorted and dispatched","In transit","Received at destination hub","Out for delivery","Delivered"])
     assert.throws(()=>store.progress(p.code,"manual"))
     assert.throws(()=>store.recordIssue(p.code,"held"),/not available/)
@@ -106,7 +111,7 @@ test("driver jobs: only active drivers; jobs end at drop-off, delivery, closure,
     store.progress(p.code,"demo");assert.equal(store.findParcel(p.code).assigned_driver_id,d.id)      // collected: still theirs
     store.progress(p.code,"demo");assert.equal(store.findParcel(p.code).assigned_driver_id,null)      // dropped at sorting centre
     for(let i=0;i<4;i++)store.progress(p.code,"demo")                                                  // ... out for delivery
-    store.assignDriver(p.code,d.id);store.progress(p.code,"demo")
+    store.assignDriver(p.code,d.id);store.deliver(p.code,"demo",{receivedBy:"Gran",relationship:"recipient"})
     assert.equal(store.findParcel(p.code).status,"Delivered");assert.equal(store.findParcel(p.code).assigned_driver_id,null)
     assert.throws(()=>store.assignDriver(p.code,d.id),/closed/)
 
@@ -339,8 +344,21 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.match((await post("/staff/parcel/"+ref+"/progress",{})).html,/Resolve the open issue/)
     assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"cancelled"})).response.status,400)
     assert.equal((await post("/staff/parcel/"+ref+"/issue/clear",{})).response.status,303)
-    assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
+    // Delivering: the dashboard shows the proof-of-delivery form; images are checked by their contents.
+    const podDash=(await get("/staff")).html
+    assert.match(podDash,/action="\/staff\/parcel\/[A-Z0-9-]+\/deliver"/);assert.match(podDash,/\/js\/pod\.js/)
+    assert.match((await post("/staff/parcel/"+ref+"/progress",{})).html,/Record proof of delivery/)
+    assert.match((await post("/staff/parcel/"+ref+"/deliver",{receivedBy:"Gran Example",relationship:"family",photo:"data:image/jpeg;base64,"+Buffer.from("<script>alert(1)</script>").toString("base64")})).html,/must be a JPEG or PNG/)
+    assert.match((await post("/staff/parcel/"+ref+"/deliver",{receivedBy:"Gran Example",relationship:"family",signature:"data:image/png;base64,"+"A".repeat(500*1024)})).html,/too large/)
+    assert.equal((await post("/staff/parcel/"+ref+"/deliver",{receivedBy:"Gran Example",relationship:"family",signature:"data:image/png;base64,iVBORw0KGgoBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",photo:"data:image/jpeg;base64,/9j/4AICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=="})).response.status,303)
+    const podPage=await get("/staff/parcel/"+ref+"/delivery")
+    assert.equal(podPage.response.status,200);assert.match(podPage.html,/Gran Example/);assert.match(podPage.html,/Family member/);assert.match(podPage.html,/delivery\/signature"/)
+    const sig=await fetch(base+"/staff/parcel/"+ref+"/delivery/signature",{headers:{Cookie:Object.entries(jar).map(([k,v])=>k+"="+v).join("; ")}})
+    assert.equal(sig.status,200);assert.equal(sig.headers.get("content-type"),"image/png");assert.match(sig.headers.get("cache-control"),/no-store/)
+    assert.equal((await fetch(base+"/staff/parcel/"+ref+"/delivery/photo",{redirect:"manual"})).status,303)   // signed-out visitors are sent to sign in
+    assert.equal((await get("/staff/parcel/"+ref+"/delivery/other")).response.status,404)
     const delivered=await get("/track?code="+ref)
+    assert.match(delivered.html,/Proof of delivery was recorded/);assert.doesNotMatch(delivered.html,/Gran Example/)   // no name on the public page
     assert.match(delivered.html,/Delivered/);assert.match(delivered.html,/Issue resolved: recipient unavailable/);assert.doesNotMatch(delivered.html,/class="notice" role="status"/)
     assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Blocked",description:"Branch managers cannot publish ads",url:""})).response.status,403)
     await signIn("cash.fin",financeTemp)
@@ -461,6 +479,19 @@ test("customer accounts: register, book while signed in, saved addresses, own sh
     assert.equal((await bob.get("/account/invoices/"+parcelRow.invoice_number)).status,404)
     assert.equal((await bob.get("/account/receipts/"+parcelRow.receipt_number)).status,404)
     assert.match((await alice.get("/account")).html,/Receipt<\/a>/)
+
+    // Proof of delivery: the account owner can open it and its images; nobody else can.
+    for(let i=0;i<6;i++)store.progress(code,"demo")
+    store.deliver(code,"demo",{receivedBy:"Gran Example",relationship:"recipient",signature:{type:"image/png",data:Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(20)])}})
+    assert.match((await alice.get("/account")).html,new RegExp('href="/account/shipments/'+code+'/delivery"'))
+    const pod=await alice.get("/account/shipments/"+code+"/delivery")
+    assert.equal(pod.status,200);assert.match(pod.html,/Gran Example/);assert.match(pod.html,/PROOF OF DELIVERY/)
+    assert.equal((await alice.get("/account/shipments/"+code+"/delivery/signature")).status,200)
+    assert.equal((await alice.get("/account/shipments/"+code+"/delivery/photo")).status,404)   // none was taken
+    assert.equal((await bob.get("/account/shipments/"+code+"/delivery")).status,404)
+    assert.equal((await bob.get("/account/shipments/"+code+"/delivery/signature")).status,404)
+    // Only signed-in staff may send a large proof-of-delivery form.
+    assert.equal((await guest.post("/staff/parcel/"+code+"/deliver",{receivedBy:"x".repeat(40*1024)})).status,413)
 
     // Settings, password change (signs out other sessions), sign-in and sign-out.
     assert.equal((await alice.post("/account/settings",{fullName:"Alice B. Example",phone:"73333333"})).status,303)

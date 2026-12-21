@@ -1,6 +1,7 @@
 const {field}=require("../utilities/security")
 const {temporaryPassword,MIN_LENGTH}=require("../utilities/passwords")
 const {ROLES,PERMISSIONS,STAGE_PERMISSION,ISSUE_PERMISSION}=require("../models/roles")
+const {parseImageDataUrl}=require("../utilities/images")
 
 class Forbidden extends Error { constructor(){super("Your role does not allow this action.");this.status=403} }
 const str=v=>typeof v==="string"?v:""
@@ -45,6 +46,7 @@ function makeStaff(store,config) {
     return res.status(status).render("staff/dashboard",{title:"Staff dashboard",
       parcels:can("parcels.view")?store.listParcels():can("parcels.view_assigned")?store.listParcels({driverId:req.staff.id}):[],
       ownJobs:!can("parcels.view") && can("parcels.view_assigned"),
+      relationships:store.RELATIONSHIPS,
       drivers:can("assignments.manage")?store.listDrivers():[],
       summary:can("reports.view")?store.summary():null,
       ads:can("ads.manage")?store.listAds():[],
@@ -116,6 +118,23 @@ function makeStaff(store,config) {
       const stage=store.progress(req.params.code,config.paymentMode,(next,p)=>{scope(req,p);check(req,STAGE_PERMISSION[next])})
       log(req,"Status updated",req.params.code,stage)
     })},
+    deliver(req,res){action(req,res,()=>{
+      const pod={receivedBy:str(req.body.receivedBy),relationship:str(req.body.relationship),recordedBy:req.staff,
+        photo:parseImageDataUrl(req.body.photo,{name:"The delivery photo",maxBytes:1500*1024}),
+        signature:parseImageDataUrl(req.body.signature,{name:"The signature",maxBytes:300*1024})}
+      const d=store.deliver(req.params.code,config.paymentMode,pod,(next,p)=>{scope(req,p);check(req,STAGE_PERMISSION[next])})
+      log(req,"Delivered",req.params.code,"Received by "+d.receivedBy+" ("+d.relationship+")"+(d.signature?"; signature":"")+(d.photo?"; photo":""))
+    })},
+    delivery(req,res,next){
+      const p=store.findParcel(req.params.code), d=p&&store.getDelivery(p.id)
+      if(!d) return next()
+      res.render("staff/delivery",{title:"Proof of delivery "+p.code,parcel:p,delivery:d,imageBase:"/staff/parcel/"+p.code+"/delivery",backLink:"/staff",backText:"Dashboard"})
+    },
+    deliveryImage(req,res,next){
+      const p=store.findParcel(req.params.code), img=p&&store.getDeliveryImage(p.id,req.params.kind)
+      if(!img) return next()
+      res.set({"Content-Type":img.type,"Cache-Control":"private, no-store","Content-Disposition":"inline"}).send(img.data)
+    },
     recordIssue(req,res){action(req,res,()=>{
       const label=store.recordIssue(req.params.code,str(req.body.issue),(key,p)=>{scope(req,p);check(req,ISSUE_PERMISSION[key])})
       log(req,"Issue recorded",req.params.code,label)
