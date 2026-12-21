@@ -65,7 +65,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   `)
   // Columns added after the first release; ALTER existing databases so older data files keep working.
   const parcelColumns = new Set(db.prepare("PRAGMA table_info(parcels)").all().map(c => c.name))
-  for (const [name, type] of [["description","TEXT NOT NULL DEFAULT ''"],["length_cm","REAL"],["width_cm","REAL"],["height_cm","REAL"],["collection_date","TEXT"],["exception","TEXT"]])
+  for (const [name, type] of [["description","TEXT NOT NULL DEFAULT ''"],["length_cm","REAL"],["width_cm","REAL"],["height_cm","REAL"],["collection_date","TEXT"],["exception","TEXT"],["assigned_driver_id","INTEGER"]])
     if (!parcelColumns.has(name)) db.exec(`ALTER TABLE parcels ADD COLUMN ${name} ${type}`)
   // "Collected" was renamed to match the brief's wording.
   db.prepare("UPDATE parcels SET status=? WHERE status='Collected'").run(STAGES[COLLECTED])
@@ -142,15 +142,17 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     if (!p || STAGES.indexOf(p.status)<2 || p.status === STAGES.at(-1)) return null
     return STAGES[STAGES.indexOf(p.status)+1]
   }
-  // guard(nextStage) may throw to refuse the move, e.g. when the signed-in role may not record that stage.
+  // A driver's job ends when they hand the parcel in at the sorting centre, or when it is delivered.
+  const ENDS_DRIVER_JOB = new Set(["Received at sorting centre", "Delivered"])
+  // guard(nextStage, parcel) may throw to refuse the move, e.g. when the signed-in role may not record that stage.
   function progress(ref, mode, guard) {
     return tx(() => {
       const p = findParcel(ref)
       if (p?.exception) throw new Error("Resolve the open issue before moving this parcel on.")
       const next = nextStage(p)
       if (!next ||(p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
-      guard?.(next)
-      run("UPDATE parcels SET status=? WHERE id=?",next,p.id)
+      guard?.(next, p)
+      run("UPDATE parcels SET status=?,assigned_driver_id=? WHERE id=?",next,ENDS_DRIVER_JOB.has(next)?null:p.assigned_driver_id,p.id)
       addEvent(p.id,next)
       return next
     })
@@ -160,17 +162,18 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       const p = findParcel(ref)
       if (!p) throw new Error("Parcel not found.")
       if (!allowedIssues(p).includes(key)) throw new Error("That update is not available for this parcel at its current stage.")
-      guard?.(key)
-      if (Object.hasOwn(OUTCOMES, key)) run("UPDATE parcels SET status=?,exception=NULL WHERE id=?", OUTCOMES[key], p.id)
+      guard?.(key, p)
+      if (Object.hasOwn(OUTCOMES, key)) run("UPDATE parcels SET status=?,exception=NULL,assigned_driver_id=NULL WHERE id=?", OUTCOMES[key], p.id)
       else run("UPDATE parcels SET exception=? WHERE id=?", key, p.id)
       addEvent(p.id, OUTCOMES[key] || EXCEPTIONS[key])
       return OUTCOMES[key] || EXCEPTIONS[key]
     })
   }
-  function clearIssue(ref) {
+  function clearIssue(ref, guard) {
     return tx(() => {
       const p = findParcel(ref)
       if (!p?.exception) throw new Error("This parcel has no open issue.")
+      guard?.(p)
       run("UPDATE parcels SET exception=NULL WHERE id=?", p.id)
       addEvent(p.id, "Issue resolved: " + EXCEPTIONS[p.exception].toLowerCase())
       return EXCEPTIONS[p.exception]
@@ -188,8 +191,32 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       openEnquiries: get("SELECT COUNT(*) AS n FROM inquiries WHERE resolved=0").n
     }
   }
-  function listParcels() {
-    return all("SELECT * FROM parcels ORDER BY id DESC LIMIT 150").map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
+  // Active staff who hold the Driver role, for the assignment list.
+  function listDrivers() {
+    return all("SELECT u.id,u.username,u.full_name FROM staff_users u JOIN staff_roles r ON r.user_id=u.id WHERE u.active=1 AND r.role='driver' ORDER BY u.full_name")
+  }
+  // Assigns a parcel to a driver, or unassigns it when driverId is empty. Returns the driver (or null).
+  function assignDriver(ref, driverId, guard) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p) throw new Error("Parcel not found.")
+      if (!STAGES.includes(p.status) || p.status === STAGES.at(-1)) throw new Error("This parcel is closed and cannot be assigned.")
+      guard?.(p)
+      let driver = null
+      if (driverId) {
+        driver = listDrivers().find(d => d.id === Number(driverId))
+        if (!driver) throw new Error("Choose an active driver.")
+      }
+      run("UPDATE parcels SET assigned_driver_id=? WHERE id=?", driver ? driver.id : null, p.id)
+      return { driver, previous: p.assigned_driver_id }
+    })
+  }
+  // All parcels, or with driverId only those assigned to that driver.
+  function listParcels({ driverId } = {}) {
+    const rows = driverId
+      ? all("SELECT p.*,u.full_name AS driver_name FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id WHERE p.assigned_driver_id=? ORDER BY p.collection_date, p.id", Number(driverId))
+      : all("SELECT p.*,u.full_name AS driver_name FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id ORDER BY p.id DESC LIMIT 150")
+    return rows.map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
   }
   function activeAds() { return all("SELECT id,kind,title,description,url FROM ads WHERE active=1 ORDER BY id DESC LIMIT 12") }
   function listAds() { return all("SELECT * FROM ads ORDER BY id DESC LIMIT 100") }
@@ -214,6 +241,6 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     return i
   }
   const users = attachUsers(db, { run, get, all, tx, stamp })
-  return {db,...users,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
+  return {db,...users,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

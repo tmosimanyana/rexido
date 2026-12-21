@@ -73,7 +73,8 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - The dashboard shows each person only the sections and buttons their roles allow; the server checks the same permissions on every action.
 - The audit log (/staff/audit, Director and Administrator) records sign-ins, failed sign-ins, password changes, account and role changes, and every action on parcels, payments, advertisements and enquiries.
 - Sign-in allows 10 failed attempts per address per 15 minutes; successful sign-ins do not count. Changing a password, resetting it or deactivating an account ends that person's sessions. Existing shared-password sessions are cleared when upgrading.
-- Not built yet: driver assignments (drivers currently see every parcel), fleet records, invoices and branch-level data separation.
+- Driver jobs: Operations Managers, Branch Managers and Transport Managers assign a parcel to an active driver from its card on the dashboard. Drivers see only their own jobs ("My jobs"), with the collection or delivery address, the contact's phone number and an "Open in maps" link, and can update only those parcels. A job ends automatically when the parcel reaches the sorting centre, is delivered, or is returned or cancelled; the next leg needs a new assignment. Removing someone's Driver role or deactivating them unassigns their jobs.
+- Not built yet: fleet records, invoices and branch-level data separation (Branch Managers see every branch's parcels).
 
 ## 5. Advertisements
 

@@ -240,3 +240,5 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
   .rate-table { font-size: .95rem; }
   .site-footer { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) minmax(0,.85fr); padding: 1.6rem 2rem; }
 }
+.job-summary { border-left: 4px solid var(--teal); background: var(--teal-soft); padding: .65rem .85rem; border-radius: .35rem; margin-bottom: .85rem; }
+.job-summary p { margin: .15rem 0; }

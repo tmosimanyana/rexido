@@ -46,6 +46,8 @@ function attachUsers(db, { run, get, all, tx, stamp }) {
   const getUser = id => withRoles(get("SELECT * FROM staff_users WHERE id=?", Number(id)))
   const listUsers = () => all("SELECT * FROM staff_users ORDER BY active DESC, username").map(withRoles)
   const countUsers = () => get("SELECT COUNT(*) AS n FROM staff_users").n
+  // Unassigns a driver's parcels so managers can give them to someone else. Returns how many.
+  const releaseJobs = id => Number(run("UPDATE parcels SET assigned_driver_id=NULL WHERE assigned_driver_id=?", id).changes)
   const activeAdmins = () => all("SELECT u.id FROM staff_users u JOIN staff_roles r ON r.user_id=u.id WHERE u.active=1 AND r.role='administrator'").map(r => r.id)
 
   function createUser({ username, fullName, roles, password, mustChange = true }) {
@@ -69,7 +71,9 @@ function attachUsers(db, { run, get, all, tx, stamp }) {
         throw new Error("At least one active administrator is needed. Give someone else the Administrator role first.")
       run("DELETE FROM staff_roles WHERE user_id=?", u.id)
       for (const r of list) run("INSERT INTO staff_roles(user_id,role) VALUES(?,?)", u.id, r)
-      return { before: u.roles, after: list }
+      // Someone who is no longer a driver keeps no driver jobs.
+      const released = list.includes("driver") ? 0 : releaseJobs(u.id)
+      return { before: u.roles, after: list, released }
     })
   }
   function setActive(id, active, actorId) {
@@ -79,8 +83,9 @@ function attachUsers(db, { run, get, all, tx, stamp }) {
       if (!active && u.id === Number(actorId)) throw new Error("You cannot deactivate your own account.")
       if (!active && u.roles.includes("administrator") && activeAdmins().length <= 1) throw new Error("At least one active administrator is needed.")
       run("UPDATE staff_users SET active=? WHERE id=?", active ? 1 : 0, u.id)
-      if (!active) run("DELETE FROM staff_sessions WHERE user_id=?", u.id)
-      return u
+      let released = 0
+      if (!active) { run("DELETE FROM staff_sessions WHERE user_id=?", u.id); released = releaseJobs(u.id) }
+      return { ...u, released }
     })
   }
   // Sets a new password. With mustChange (an admin reset) the user must replace it at their next sign-in.

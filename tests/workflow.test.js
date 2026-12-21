@@ -91,6 +91,34 @@ test("staff accounts: hashed passwords, unique usernames, inactive accounts and 
     assert.equal(store.verifyLogin("boss","a-new-long-password").must_change_password,0)
   } finally {store.db.close()}
 })
+test("driver jobs: only active drivers; jobs end at drop-off, delivery, closure, role removal or deactivation",()=>{
+  const store=createStore(":memory:")
+  try{
+    const admin=store.createUser({username:"boss",fullName:"Boss",roles:["administrator"],password:"a-long-password-1"})
+    const d=store.createUser({username:"drv",fullName:"Driver One",roles:["driver"],password:"a-long-password-2"})
+    const w=store.createUser({username:"wh1",fullName:"Warehouse",roles:["warehouse"],password:"a-long-password-3"})
+    assert.deepEqual(store.listDrivers().map(x=>x.username),["drv"])
+    const paid=()=>{const p=store.createParcel(sample);store.confirmQuote(p.code,1);store.submitPayment(p.code,"","demo");return p}
+    const p=paid()
+    assert.throws(()=>store.assignDriver(p.code,w.id),/active driver/)
+    store.assignDriver(p.code,d.id)
+    assert.deepEqual(store.listParcels({driverId:d.id}).map(x=>x.code),[p.code])
+    store.progress(p.code,"demo");assert.equal(store.findParcel(p.code).assigned_driver_id,d.id)      // collected: still theirs
+    store.progress(p.code,"demo");assert.equal(store.findParcel(p.code).assigned_driver_id,null)      // dropped at sorting centre
+    for(let i=0;i<4;i++)store.progress(p.code,"demo")                                                  // ... out for delivery
+    store.assignDriver(p.code,d.id);store.progress(p.code,"demo")
+    assert.equal(store.findParcel(p.code).status,"Delivered");assert.equal(store.findParcel(p.code).assigned_driver_id,null)
+    assert.throws(()=>store.assignDriver(p.code,d.id),/closed/)
+
+    const q=paid();store.assignDriver(q.code,d.id);store.progress(q.code,"demo");store.recordIssue(q.code,"returned")
+    assert.equal(store.findParcel(q.code).assigned_driver_id,null)
+    const r=paid();store.assignDriver(r.code,d.id)
+    assert.equal(store.setRoles(d.id,["warehouse"]).released,1);assert.equal(store.findParcel(r.code).assigned_driver_id,null)
+    store.setRoles(d.id,["driver"]);store.assignDriver(r.code,d.id)
+    assert.equal(store.setActive(d.id,false,admin.id).released,1);assert.equal(store.findParcel(r.code).assigned_driver_id,null)
+    assert.deepEqual(store.listDrivers(),[])
+  } finally {store.db.close()}
+})
 test("existing databases gain the new booking columns without losing parcels",()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"rexido-")),file=path.join(dir,"old.sqlite")
   const old=new DatabaseSync(file)
@@ -234,9 +262,19 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await post("/payment/"+ref,{})).response.status,303)
     assert.match((await get("/track?code="+ref)).html,/Test payment only/)
     assert.equal((await post("/payment/"+ref,{})).response.status,400)
+    // Driver jobs: a manager assigns the parcel; the driver sees and updates only their own jobs.
+    const driverId=store.listUsers().find(u=>u.username==="driver1").id
+    const other=store.createParcel({...sample,pickup:"Other parcel pickup"});store.confirmQuote(other.code,1);store.submitPayment(other.code,"","demo")
+    assert.match((await post("/staff/parcel/"+ref+"/assign",{driver:String(store.listUsers().find(u=>u.username==="cash.fin").id)})).html,/Choose an active driver/)
+    assert.equal((await post("/staff/parcel/"+ref+"/assign",{driver:String(driverId)})).response.status,303)
+    assert.match((await get("/staff")).html,/Driver: <strong>Test driver1<\/strong>/)
     await signIn("driver1",driverTemp)
     const driverDash=(await get("/staff")).html
-    assert.match(driverDash,/Mark as Parcel collected/);assert.doesNotMatch(driverDash,/Confirm quote|Record a problem/)
+    assert.match(driverDash,/My jobs \(1\)/);assert.match(driverDash,/Collection test address/);assert.match(driverDash,/Open in maps/)
+    assert.doesNotMatch(driverDash,/Other parcel pickup/)
+    assert.match(driverDash,/Mark as Parcel collected/);assert.doesNotMatch(driverDash,/Confirm quote|Record a problem|Save driver/)
+    assert.equal((await post("/staff/parcel/"+other.code+"/progress",{})).response.status,403)   // not their job
+    assert.equal((await post("/staff/parcel/"+ref+"/assign",{driver:""})).response.status,403)    // drivers cannot assign
     assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)        // driver collects
     assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,403)        // but cannot record sorting
     assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"held"})).response.status,403)
@@ -244,7 +282,9 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await get("/staff/audit")).response.status,403)
     assert.equal(store.findParcel(ref).status,"Parcel collected")
     await signIn("branch.mgr",passwords["branch.mgr"])
-    for(let i=0;i<5;i++)assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
+    assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)   // received at sorting centre
+    assert.equal(store.findParcel(ref).assigned_driver_id,null)                              // which ends the collection job
+    for(let i=0;i<4;i++)assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
     const outForDelivery=await get("/track?code="+ref)
     assert.match(outForDelivery.html,/aria-current="step">Out for delivery/)
     assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"unavailable"})).response.status,303)
@@ -267,10 +307,9 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     const staffView=(await get("/staff")).html
     assert.match(staffView,/Request a sponsored placement/);assert.match(staffView,/complaint or claim/);assert.match(staffView,/Damaged parcel report/)
     const log=(await get("/staff/audit")).html
-    for(const s of ["Sign-in failed","Password changed","Account created","Quote confirmed","Status updated","Issue recorded","Issue resolved","Advertisement published"])assert.match(log,new RegExp(s),s)
+    for(const s of ["Driver assigned","Sign-in failed","Password changed","Account created","Quote confirmed","Status updated","Issue recorded","Issue resolved","Advertisement published"])assert.match(log,new RegExp(s),s)
     assert.match(log,/driver1<\/td><td>Status updated<\/td><td class="tracking-code">RX-[A-F0-9]{18}<\/td><td>Parcel collected/)
     // Deactivated staff can no longer sign in; resetting a password issues a new temporary one.
-    const driverId=store.listUsers().find(u=>u.username==="driver1").id
     assert.equal((await post("/staff/users/"+driverId+"/active",{active:"0"})).response.status,303)
     assert.match((await post("/staff/users/1/active",{active:"0"})).html,/cannot deactivate your own account/)
     const resetTemp=(await post("/staff/users/"+store.listUsers().find(u=>u.username==="branch.mgr").id+"/reset",{})).html.match(/class="temp-password">([^<]+)</)[1]

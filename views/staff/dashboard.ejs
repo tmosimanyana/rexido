@@ -1,7 +1,7 @@
 <%- include("_bar", {heading:"Operations dashboard"}) %>
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
 <% if(mode==="demo"){ %><p class="notice"><strong>Test mode.</strong> Payment simulations do not transfer real funds.</p><% } %>
-<% const sections=[can("reports.view")&&["overview","Overview"],can("parcels.view")&&["parcels","Parcels"],can("ads.manage")&&["ads","Advertisements"],can("enquiries.view")&&["inquiries","Enquiries"]].filter(Boolean) %>
+<% const sections=[can("reports.view")&&["overview","Overview"],(can("parcels.view")||ownJobs)&&["parcels",ownJobs?"My jobs":"Parcels"],can("ads.manage")&&["ads","Advertisements"],can("enquiries.view")&&["inquiries","Enquiries"]].filter(Boolean) %>
 <% if(sections.length>1){ %><nav class="dashboard-nav" aria-label="Dashboard sections"><% for(const [id,label] of sections){ %><a href="#<%= id %>"><%= label %></a><% } %></nav><% } %>
 <% if(!sections.length){ %><p class="notice">Your role has no dashboard sections yet. Ask an administrator if you need access.</p><% } %>
 
@@ -23,17 +23,33 @@
 </section>
 <% } %>
 
-<% if(can("parcels.view")){ %>
-<section class="section" aria-labelledby="parcels"><h2 id="parcels">Parcel bookings (<%= parcels.length %>)</h2>
- <% if(!parcels.length){ %><p>No bookings yet.</p><% } %>
+<% if(can("parcels.view")||ownJobs){ %>
+<section class="section" aria-labelledby="parcels"><h2 id="parcels"><%= ownJobs?"My jobs":"Parcel bookings" %> (<%= parcels.length %>)</h2>
+ <% if(!parcels.length){ %><p><%= ownJobs?"No jobs are assigned to you at the moment.":"No bookings yet." %></p><% } %>
+ <% const mapLink=a=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a) %>
  <% for(const p of parcels){ %><article class="panel booking-card">
     <div class="section-heading"><h3 class="tracking-code"><%= p.code %></h3><span class="status-tag"><%= p.status %></span></div>
+    <% if(ownJobs){ const collecting=stages.indexOf(p.status)<stages.indexOf("Parcel collected") %>
+      <div class="job-summary">
+        <p class="ad-label"><%= collecting?"Collection":"Delivery" %><% if(collecting && p.collection_date){ %> · <%= p.collection_date %><% } %></p>
+        <p><strong><%= collecting?p.pickup:p.destination %></strong></p>
+        <p><%= collecting?p.sender_name:p.recipient_name %> · <a href="tel:<%= (collecting?p.sender_phone:p.recipient_phone).replace(/[^+\d]/g,"") %>"><%= collecting?p.sender_phone:p.recipient_phone %></a></p>
+        <p><a href="<%= mapLink(collecting?p.pickup:p.destination) %>" target="_blank" rel="noopener noreferrer">Open in maps</a></p>
+      </div>
+    <% } %>
     <p><strong><%= money(p.amount_cents) %></strong> · Zone <%= p.zone %> · <%= p.kg %> kg (<%= p.billable_kg %> kg billed)</p>
     <p><%= p.description || "No description given" %><% if(p.collection_date){ %> · Collect on <strong><%= p.collection_date %></strong><% } %><% if(p.length_cm){ %> · <%= p.length_cm %> × <%= p.width_cm %> × <%= p.height_cm %> cm<% } %></p>
     <details><summary>Customer and delivery details</summary>
       <dl class="key-values"><div><dt>Sender</dt><dd><%= p.sender_name %> · <%= p.sender_email %> · <%= p.sender_phone %></dd></div><div><dt>Collection</dt><dd><%= p.pickup %></dd></div><div><dt>Recipient</dt><dd><%= p.recipient_name %> · <%= p.recipient_phone %></dd></div><div><dt>Delivery</dt><dd><%= p.destination %></dd></div></dl>
     </details>
-    <p>Payment status: <strong><%= p.payment_state.replaceAll("_"," ") %></strong></p>
+    <p>Payment status: <strong><%= p.payment_state.replaceAll("_"," ") %></strong><% if(!ownJobs){ %> · Driver: <strong><%= p.driver_name || "not assigned" %></strong><% } %></p>
+    <% if(can("assignments.manage") && stages.includes(p.status) && p.status!=="Delivered"){ %>
+      <form method="post" action="/staff/parcel/<%= p.code %>/assign" class="inline-action"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div><label for="driver-<%= p.id %>">Driver</label><select id="driver-<%= p.id %>" name="driver"><option value="">Not assigned</option><% for(const d of drivers){ %><option value="<%= d.id %>" <%= p.assigned_driver_id===d.id?"selected":"" %>><%= d.full_name %> (<%= d.username %>)</option><% } %></select></div>
+        <button type="submit" class="button secondary">Save driver</button>
+      </form>
+      <% if(!drivers.length){ %><p class="hint">No active staff have the Driver role yet.</p><% } %>
+    <% } %>
     <% if(p.status==="Booking received" && can("quotes.confirm")){ %>
       <form method="post" action="/staff/parcel/<%= p.code %>/confirm" class="inline-action"><input type="hidden" name="_csrf" value="<%= csrf %>">
         <div><label for="zone-<%= p.id %>">Confirmed zone</label><select id="zone-<%= p.id %>" name="zone"><% for(let i=1;i<=3;i++){ %><option value="<%= i %>" <%= p.zone===i?"selected":"" %>>Zone <%= i %></option><% } %></select></div>

@@ -16,6 +16,7 @@ module.exports=function staffRoute(c){
   router.post("/parcel/:code/progress",c.progress)
   router.post("/parcel/:code/issue",c.recordIssue)
   router.post("/parcel/:code/issue/clear",c.clearIssue)
+  router.post("/parcel/:code/assign",c.assign)
   router.post("/ads",c.need("ads.manage"),c.addAd)
   router.post("/ads/:id/toggle",c.need("ads.manage"),c.toggleAd)
   router.post("/inquiries/:id/resolve",c.need("enquiries.resolve"),c.resolve)

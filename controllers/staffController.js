@@ -33,11 +33,19 @@ function makeStaff(store,config) {
   const need=perm=>(req,res,next)=>req.staff.perms.has(perm)?next():forbidden(res)
   const forbidden=res=>res.status(403).render("message",{title:"Not allowed",heading:"You do not have access to this",message:"Your role does not include this action. Ask an administrator if you need it.",link:"/staff",linkText:"Back to dashboard"})
   const check=(req,perm)=>{if(!req.staff.perms.has(perm))throw new Forbidden()}
+  // Staff who may only see their assigned parcels (drivers) may only act on those parcels.
+  const scope=(req,p)=>{
+    if(req.staff.perms.has("parcels.view")) return
+    if(req.staff.perms.has("parcels.view_assigned") && p.assigned_driver_id===req.staff.id) return
+    throw new Forbidden()
+  }
 
   function dashboard(req,res,error=null,status=200) {
     const can=p=>req.staff.perms.has(p)
     return res.status(status).render("staff/dashboard",{title:"Staff dashboard",
-      parcels:can("parcels.view")?store.listParcels():[],
+      parcels:can("parcels.view")?store.listParcels():can("parcels.view_assigned")?store.listParcels({driverId:req.staff.id}):[],
+      ownJobs:!can("parcels.view") && can("parcels.view_assigned"),
+      drivers:can("assignments.manage")?store.listDrivers():[],
       summary:can("reports.view")?store.summary():null,
       ads:can("ads.manage")?store.listAds():[],
       inquiries:can("enquiries.view")?store.listInquiries():[],
@@ -105,14 +113,19 @@ function makeStaff(store,config) {
       })
     },
     progress(req,res){action(req,res,()=>{
-      const stage=store.progress(req.params.code,config.paymentMode,next=>check(req,STAGE_PERMISSION[next]))
+      const stage=store.progress(req.params.code,config.paymentMode,(next,p)=>{scope(req,p);check(req,STAGE_PERMISSION[next])})
       log(req,"Status updated",req.params.code,stage)
     })},
     recordIssue(req,res){action(req,res,()=>{
-      const label=store.recordIssue(req.params.code,str(req.body.issue),key=>check(req,ISSUE_PERMISSION[key]))
+      const label=store.recordIssue(req.params.code,str(req.body.issue),(key,p)=>{scope(req,p);check(req,ISSUE_PERMISSION[key])})
       log(req,"Issue recorded",req.params.code,label)
     })},
-    clearIssue(req,res){action(req,res,()=>{check(req,"issues.clear");log(req,"Issue resolved",req.params.code,store.clearIssue(req.params.code))})},
+    clearIssue(req,res){action(req,res,()=>{check(req,"issues.clear");log(req,"Issue resolved",req.params.code,store.clearIssue(req.params.code,p=>scope(req,p)))})},
+    assign(req,res){action(req,res,()=>{
+      check(req,"assignments.manage")
+      const {driver}=store.assignDriver(req.params.code,str(req.body.driver))
+      log(req,driver?"Driver assigned":"Driver unassigned",req.params.code,driver?driver.full_name+" ("+driver.username+")":"")
+    })},
     addAd(req,res){action(req,res,()=>{
       const ad={kind:field(req.body.kind,"Ad type",15),title:field(req.body.title,"Ad title",90),description:field(req.body.description,"Ad description",260),url:field(req.body.url,"Ad link",400,true)}
       store.createAd(ad);log(req,"Advertisement published",ad.title,ad.kind)
@@ -128,13 +141,13 @@ function makeStaff(store,config) {
       return {username:u.username,password,text:"Account created for "+u.full_name+"."}
     })},
     updateRoles(req,res){userAction(req,res,()=>{
-      const u=targetUser(req),{before,after}=store.setRoles(u.id,req.body.roles)
-      log(req,"Roles changed",u.username,roleList(before)+" → "+roleList(after))
+      const u=targetUser(req),{before,after,released}=store.setRoles(u.id,req.body.roles)
+      log(req,"Roles changed",u.username,roleList(before)+" → "+roleList(after)+(released?"; "+released+" driver job(s) unassigned":""))
     })},
     setActive(req,res){userAction(req,res,()=>{
       const u=targetUser(req),active=req.body.active==="1"
-      store.setActive(u.id,active,req.staff.id)
-      log(req,active?"Account reactivated":"Account deactivated",u.username)
+      const {released}=store.setActive(u.id,active,req.staff.id)
+      log(req,active?"Account reactivated":"Account deactivated",u.username,released?released+" driver job(s) unassigned":"")
     })},
     resetPassword(req,res){userAction(req,res,()=>{
       const u=targetUser(req),password=temporaryPassword()
