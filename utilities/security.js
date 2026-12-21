@@ -65,4 +65,29 @@ function phone(value,name) {
   if(!/^[+\d() .-]{7,30}$/.test(p) || p.replace(/\D/g,"").length<7) throw new Error("Enter a valid "+name.toLowerCase()+".")
   return p
 }
-module.exports={cookies,safeCompare,headers,csrf,limiter,field,email,phone}
+// Parcel dimensions are optional, but if any is given all three are needed (cm, up to one decimal).
+function dimensions(b) {
+  const raw=["length","width","height"].map(k=>typeof b[k]==="string"?b[k].trim():"")
+  if(raw.every(v=>!v)) return null
+  if(raw.some(v=>!v)) throw new Error("Enter length, width and height, or leave all three blank.")
+  const [length,width,height]=raw.map(v=>{
+    if(!/^\d{1,3}(\.\d)?$/.test(v)) throw new Error("Enter dimensions in centimetres, for example 30 or 30.5.")
+    const n=Number(v)
+    if(n<1 || n>300) throw new Error("Each dimension must be between 1 and 300 cm.")
+    return n
+  })
+  return {length,width,height}
+}
+// Today's date in Botswana as YYYY-MM-DD, so the earliest allowed date does not depend on the server's timezone.
+const botswanaDate=(d=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Gaborone",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)
+const MAX_DAYS_AHEAD=60
+function collectionDate(value,now=new Date()) {
+  const v=field(value,"Preferred collection date",10)
+  const parsed=new Date(v+"T00:00:00Z")
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(parsed) || parsed.toISOString().slice(0,10)!==v) throw new Error("Enter a valid preferred collection date.")
+  const today=botswanaDate(now), latest=botswanaDate(new Date(now.getTime()+MAX_DAYS_AHEAD*86400000))
+  if(v<today) throw new Error("The preferred collection date cannot be in the past.")
+  if(v>latest) throw new Error("Choose a preferred collection date within the next "+MAX_DAYS_AHEAD+" days.")
+  return v
+}
+module.exports={cookies,safeCompare,headers,csrf,limiter,field,email,phone,dimensions,collectionDate,botswanaDate,MAX_DAYS_AHEAD}

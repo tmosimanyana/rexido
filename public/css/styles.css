@@ -162,6 +162,15 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
 .tracking-result { margin-top: 1rem; }
 .tracking-code { overflow-wrap: anywhere; font-family: Consolas, "Courier New", monospace; font-weight: 700; }
 .status-tag { display: inline-block; padding: .35rem .65rem; border-radius: .25rem; background: var(--teal-soft); color: var(--teal-dark); font-weight: 700; font-size: .9rem; }
+.status-tag.closed { background: #f3e9e4; color: #6d2a0c; }
+.milestones { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .3rem; font-size: .9rem; counter-reset: step; }
+.milestones li { counter-increment: step; display: flex; align-items: center; gap: .55rem; color: var(--muted); }
+.milestones li::before { content: counter(step); flex: 0 0 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid #8fa3b3; display: grid; place-items: center; font-size: .75rem; font-weight: 700; background: white; }
+.milestones li.done { color: var(--ink); }
+.milestones li.done::before { content: "✓"; background: var(--teal); border-color: var(--teal); color: white; }
+.milestones li.current { color: var(--teal-dark); font-weight: 700; }
+.milestones li.current::before { background: var(--teal-soft); border: 2px solid var(--teal); color: var(--teal-dark); }
+.issue-form { margin-top: .85rem; }
 .timeline { list-style: none; margin: .75rem 0; padding: 0; border-left: 2px solid #9dbdc5; }
 .timeline li { padding: .3rem .5rem .85rem 1rem; position: relative; }
 .timeline li::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--teal); position: absolute; top: .64rem; left: -.43rem; border: 2px solid white; box-shadow: 0 0 0 1px var(--teal); }
@@ -182,6 +191,9 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
 .footer-brand { font-size: 1.2rem; font-weight: 800; text-decoration: none; }
 .footer-links { display: flex; flex-wrap: wrap; align-content: start; gap: .5rem 1rem; }
 .footer-contact { font-style: normal; }
+.dimension-set { border: 0; padding: 0; margin: 0; }
+.dimension-set legend { font-size: .9rem; font-weight: 700; padding: 0; }
+.dimension-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
 .zone-table { max-width: 40rem; }
 .faq-list details { border: 1px solid var(--line); border-radius: .4rem; padding: .6rem .8rem; margin-bottom: .6rem; background: white; }
 .faq-list details p { margin: .6rem .25rem .25rem; }

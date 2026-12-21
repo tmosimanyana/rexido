@@ -4,7 +4,21 @@ const fs = require("node:fs")
 const crypto = require("node:crypto")
 const { quote } = require("./rates")
 
-const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Collected", "In transit", "Out for delivery", "Delivered"]
+// Main parcel journey. Indexes 0-2 are the booking and payment steps; 3 onward follow the parcel itself.
+const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Parcel collected", "Received at sorting centre", "Sorted and dispatched", "In transit", "Received at destination hub", "Out for delivery", "Delivered"]
+const COLLECTED = 3, OUT_FOR_DELIVERY = 8
+// Problems that pause a parcel until staff resolve them or close the shipment.
+const EXCEPTIONS = { attempted: "Delivery attempted", unavailable: "Recipient unavailable", address: "Incorrect address", held: "Held at branch", damage: "Parcel under damage investigation" }
+// Final outcomes: the parcel's status becomes this label and it cannot move again.
+const OUTCOMES = { returned: "Returned to sender", cancelled: "Cancelled shipment" }
+// Which problems and outcomes staff may record at a given point in the journey.
+function allowedIssues(p) {
+  const i = STAGES.indexOf(p?.status)
+  if (i < 0 || i === STAGES.length - 1) return []
+  if (i < COLLECTED) return ["cancelled"]
+  const before = p.exception ? [] : [...(i === OUT_FOR_DELIVERY ? ["attempted","unavailable","address"] : []), "held", "damage"]
+  return [...before, "returned"]
+}
 const stamp = () => new Date().toISOString()
 const code = () => "RX-" + crypto.randomBytes(9).toString("hex").toUpperCase()
 
@@ -48,6 +62,12 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL
     );
   `)
+  // Columns added after the first release; ALTER existing databases so older data files keep working.
+  const parcelColumns = new Set(db.prepare("PRAGMA table_info(parcels)").all().map(c => c.name))
+  for (const [name, type] of [["description","TEXT NOT NULL DEFAULT ''"],["length_cm","REAL"],["width_cm","REAL"],["height_cm","REAL"],["collection_date","TEXT"],["exception","TEXT"]])
+    if (!parcelColumns.has(name)) db.exec(`ALTER TABLE parcels ADD COLUMN ${name} ${type}`)
+  // "Collected" was renamed to match the brief's wording.
+  db.prepare("UPDATE parcels SET status=? WHERE status='Collected'").run(STAGES[COLLECTED])
   const run = (sql, ...values) => db.prepare(sql).run(...values)
   const get = (sql, ...values) => db.prepare(sql).get(...values)
   const all = (sql, ...values) => db.prepare(sql).all(...values)
@@ -64,8 +84,9 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   function createParcel(b) {
     return tx(() => {
       const q = quote(b.weight,b.zone), ref = code()
-      const r = run(`INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,kg,billable_kg,zone,amount_cents,status,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ref,b.senderName,b.email,b.phone,b.recipientName,b.recipientPhone,b.pickup,b.destination,q.kg,q.billableKg,q.zone,q.cents,STAGES[0],stamp())
+      const d = b.dimensions || {}
+      const r = run(`INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,description,length_cm,width_cm,height_cm,collection_date,kg,billable_kg,zone,amount_cents,status,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ref,b.senderName,b.email,b.phone,b.recipientName,b.recipientPhone,b.pickup,b.destination,b.description||"",d.length??null,d.width??null,d.height??null,b.collectionDate||null,q.kg,q.billableKg,q.zone,q.cents,STAGES[0],stamp())
       addEvent(Number(r.lastInsertRowid),STAGES[0])
       return findParcel(ref)
     })
@@ -74,8 +95,8 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     const p = findParcel(ref)
     if (!p) return null
     // Public result intentionally excludes customer names, addresses and contact details.
-    const { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at } = p
-    return { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at,
+    const { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception } = p
+    return { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception,
       events: all("SELECT label,created_at FROM events WHERE parcel_id=? ORDER BY id DESC", p.id) }
   }
   function confirmQuote(ref, zone) {
@@ -123,14 +144,33 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   function progress(ref, mode) {
     return tx(() => {
       const p = findParcel(ref)
+      if (p?.exception) throw new Error("Resolve the open issue before moving this parcel on.")
       const next = nextStage(p)
-      if (!next || (p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
+      if (!next ||(p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
       run("UPDATE parcels SET status=? WHERE id=?",next,p.id)
       addEvent(p.id,next)
     })
   }
+  function recordIssue(ref, key) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p) throw new Error("Parcel not found.")
+      if (!allowedIssues(p).includes(key)) throw new Error("That update is not available for this parcel at its current stage.")
+      if (Object.hasOwn(OUTCOMES, key)) run("UPDATE parcels SET status=?,exception=NULL WHERE id=?", OUTCOMES[key], p.id)
+      else run("UPDATE parcels SET exception=? WHERE id=?", key, p.id)
+      addEvent(p.id, OUTCOMES[key] || EXCEPTIONS[key])
+    })
+  }
+  function clearIssue(ref) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p?.exception) throw new Error("This parcel has no open issue.")
+      run("UPDATE parcels SET exception=NULL WHERE id=?", p.id)
+      addEvent(p.id, "Issue resolved: " + EXCEPTIONS[p.exception].toLowerCase())
+    })
+  }
   function listParcels() {
-    return all("SELECT * FROM parcels ORDER BY id DESC LIMIT 150").map(p => ({...p,next:nextStage(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
+    return all("SELECT * FROM parcels ORDER BY id DESC LIMIT 150").map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
   }
   function activeAds() { return all("SELECT id,kind,title,description,url FROM ads WHERE active=1 ORDER BY id DESC LIMIT 12") }
   function listAds() { return all("SELECT * FROM ads ORDER BY id DESC LIMIT 100") }
@@ -153,6 +193,6 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   }
   function validSession(t) { return /^[a-f0-9]{64}$/.test(t||"") && !!get("SELECT 1 FROM staff_sessions WHERE token_hash=? AND expires>?",hash(t),Date.now()) }
   function revokeSession(t) { if(t) run("DELETE FROM staff_sessions WHERE token_hash=?",hash(t)) }
-  return {db,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry,createSession,validSession,revokeSession}
+  return {db,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry,createSession,validSession,revokeSession}
 }
-module.exports = { createStore, STAGES }
+module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

@@ -10,6 +10,8 @@ module.exports=function staffRoute(c){
   router.post("/parcel/:code/confirm",c.confirm)
   router.post("/parcel/:code/payment",c.verify)
   router.post("/parcel/:code/progress",c.progress)
+  router.post("/parcel/:code/issue",c.recordIssue)
+  router.post("/parcel/:code/issue/clear",c.clearIssue)
   router.post("/ads",c.addAd)
   router.post("/ads/:id/toggle",c.toggleAd)
   router.post("/inquiries/:id/resolve",c.resolve)

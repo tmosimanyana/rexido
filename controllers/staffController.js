@@ -39,6 +39,8 @@ function makeStaff(store,config) {
       })
     },
     progress(req,res){action(req,res,()=>store.progress(req.params.code,config.paymentMode))},
+    recordIssue(req,res){action(req,res,()=>store.recordIssue(req.params.code,typeof req.body.issue==="string"?req.body.issue:""))},
+    clearIssue(req,res){action(req,res,()=>store.clearIssue(req.params.code))},
     addAd(req,res){action(req,res,()=>store.createAd({kind:field(req.body.kind,"Ad type",15),title:field(req.body.title,"Ad title",90),description:field(req.body.description,"Ad description",260),url:field(req.body.url,"Ad link",400,true)}))},
     toggleAd(req,res){action(req,res,()=>store.toggleAd(req.params.id))},
     resolve(req,res){action(req,res,()=>store.resolveInquiry(req.params.id))}

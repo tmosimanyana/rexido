@@ -1,16 +1,21 @@
 const {rows,quote}=require("../models/rates")
-const {field,email,phone}=require("../utilities/security")
+const {field,email,phone,dimensions,collectionDate,botswanaDate,MAX_DAYS_AHEAD}=require("../utilities/security")
 
 function makePublic(store,config) {
   const bookingFields = b => ({
     senderName:field(b.senderName,"Sender name",100),email:email(b.email),phone:phone(b.phone,"Sender phone"),
     recipientName:field(b.recipientName,"Recipient name",100),recipientPhone:phone(b.recipientPhone,"Recipient phone"),
     pickup:field(b.pickup,"Collection address",300),destination:field(b.destination,"Delivery address",300),
+    description:field(b.description,"Parcel description",200),dimensions:dimensions(b),
+    collectionDate:collectionDate(b.collectionDate),
     weight:field(b.weight,"Weight",10),zone:field(b.zone,"Zone",1)
   })
   const getString=x=>typeof x==="string"?x:""
   const quoteForm=(query)=>({weight:getString(query.weight),zone:getString(query.zone)||"1"})
-  const viewBook=(res,values,error=null,status=200)=>res.status(status).render("book",{title:"Book a parcel",values,error})
+  const viewBook=(res,values,error=null,status=200)=>{
+    const now=new Date()
+    res.status(status).render("book",{title:"Book a parcel",values,error,minDate:botswanaDate(now),maxDate:botswanaDate(new Date(now.getTime()+MAX_DAYS_AHEAD*86400000))})
+  }
   // Enquiry forms: URL key -> stored kind, the view that hosts the form, and its page title.
   const FORMS={
     advertising:{kind:"advertising",view:"inquiry",title:"Advertise with Rexido"},

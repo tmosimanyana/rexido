@@ -58,11 +58,11 @@ The local database uses SQLite through Node so no separate PostgreSQL account is
 ## 3. Customer workflow
 
 1. Open Services & rates. Choose a zone and weight to calculate the price in BWP. Weight is rounded upward to the next 0.5 kg bracket. Standard parcels must be greater than 0 kg and no more than 30 kg.
-2. Book a parcel. Enter sender, recipient, collection and delivery information. A unique random tracking number is immediately created and saved.
+2. Book a parcel. Enter sender, recipient, collection and delivery information, what is being sent, a preferred collection date (today up to 60 days ahead, Botswana time) and, optionally, the parcel's size in cm. Description, size and date are shown to staff only. A unique random tracking number is immediately created and saved.
 3. In the staff dashboard, review the address information, confirm the delivery zone and correct the quote before payment. The source price list does not define zone boundaries, so the selected zone is an estimate and a staff decision is required.
 4. Return to the tracking page with the tracking number. The payment button becomes available after the quote is confirmed.
 5. Choose Orange Money. In test mode, simulate a payment. No actual funds are moved.
-6. Staff can advance the parcel through Ready for collection, Collected, In transit, Out for delivery and Delivered. Customers see a real event history from the database, but not names, addresses or contact information.
+6. Staff advance the parcel one step at a time: Ready for collection, Parcel collected, Received at sorting centre, Sorted and dispatched, In transit, Received at destination hub, Out for delivery, Delivered. Staff can also record a problem that pauses the parcel until marked resolved (delivery attempted, recipient unavailable or incorrect address while out for delivery; held at branch or damage investigation after collection), or close it as Returned to sender (after collection) or Cancelled shipment (before collection; arrange any refund separately). The tracking page shows a milestone list and, for open problems, asks the customer to get in touch. Customers see a real event history from the database, but not names, addresses or contact information.
 
 Keep tracking codes private. They are bearer identifiers for public status and payment references and are deliberately hard to guess. No live GPS positioning is claimed; tracking records staff-entered status events.
 

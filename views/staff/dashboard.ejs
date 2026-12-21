@@ -10,6 +10,7 @@
  <% for(const p of parcels){ %><article class="panel booking-card">
     <div class="section-heading"><h3 class="tracking-code"><%= p.code %></h3><span class="status-tag"><%= p.status %></span></div>
     <p><strong><%= money(p.amount_cents) %></strong> · Zone <%= p.zone %> · <%= p.kg %> kg (<%= p.billable_kg %> kg billed)</p>
+    <p><%= p.description || "No description given" %><% if(p.collection_date){ %> · Collect on <strong><%= p.collection_date %></strong><% } %><% if(p.length_cm){ %> · <%= p.length_cm %> × <%= p.width_cm %> × <%= p.height_cm %> cm<% } %></p>
     <details><summary>Customer and delivery details</summary>
       <dl class="key-values"><div><dt>Sender</dt><dd><%= p.sender_name %> · <%= p.sender_email %> · <%= p.sender_phone %></dd></div><div><dt>Collection</dt><dd><%= p.pickup %></dd></div><div><dt>Recipient</dt><dd><%= p.recipient_name %> · <%= p.recipient_phone %></dd></div><div><dt>Delivery</dt><dd><%= p.destination %></dd></div></dl>
     </details>
@@ -25,6 +26,17 @@
       <form method="post" action="/staff/parcel/<%= p.code %>/payment" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><label class="check-label"><input type="checkbox" name="checked" value="yes"> I personally confirmed the merchant, transaction reference and exact amount in Orange Money records.</label><div class="button-row"><button type="submit" name="decision" value="approve" class="button primary">Verify payment</button><button type="submit" name="decision" value="reject" class="button secondary">Reject reference</button></div></form>
     <% } %>
     <% if(p.next && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
+    <% if(p.exception){ %>
+      <div class="notice"><strong>Open issue: <%= issueLabels[p.exception] %>.</strong> The parcel cannot move on until the issue is resolved.</div>
+      <form method="post" action="/staff/parcel/<%= p.code %>/issue/clear"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary">Mark issue resolved</button></form>
+    <% } %>
+    <% if(p.issues.length){ %>
+      <form method="post" action="/staff/parcel/<%= p.code %>/issue" class="inline-action issue-form"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div><label for="issue-<%= p.id %>">Record a problem or outcome</label><select id="issue-<%= p.id %>" name="issue"><% for(const key of p.issues){ %><option value="<%= key %>"><%= issueLabels[key] %></option><% } %></select></div>
+        <button type="submit" class="button secondary">Record</button>
+      </form>
+      <% if(p.issues.includes("cancelled") && p.payment_state!=="unpaid"){ %><p class="hint">A payment has been submitted for this parcel. If you cancel it, arrange any refund separately.</p><% } %>
+    <% } %>
     <a href="/track?code=<%= p.code %>">Public tracking page</a>
  </article><% } %>
 </section>

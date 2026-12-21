@@ -1,7 +1,7 @@
 const express=require("express")
 const expressLayouts=require("express-ejs-layouts")
 const path=require("node:path")
-const {createStore,STAGES}=require("./models/store")
+const {createStore,STAGES,EXCEPTIONS,OUTCOMES,COLLECTED}=require("./models/store")
 const {money}=require("./models/rates")
 const company=require("./models/company")
 const {headers,csrf}=require("./utilities/security")
@@ -34,6 +34,8 @@ function createApp(options={}) {
     res.locals.money=money
     res.locals.company=company
     res.locals.stages=STAGES
+    res.locals.milestones=STAGES.slice(COLLECTED)
+    res.locals.issueLabels={...EXCEPTIONS,...OUTCOMES}
     res.locals.path=req.path
     res.locals.year=new Date().getFullYear()
     res.locals.date=(iso)=>new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Gaborone"}).format(new Date(iso))

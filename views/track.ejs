@@ -6,12 +6,23 @@
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
 <% if(parcel){ %>
   <% if(booked){ %><div class="success" role="status"><strong>Booking received!</strong> Save this tracking number: <span class="tracking-code"><%= parcel.code %></span>. Keep it private and return here to check your quote and delivery updates.</div><% } %>
+  <% const stageIndex = milestones.indexOf(parcel.status) %>
   <div class="two-column tracking-result">
-    <section class="panel" aria-labelledby="delivery-summary"><h2 id="delivery-summary">Delivery status</h2><p class="tracking-code"> <%= parcel.code %></p><p class="status-tag"><%= parcel.status %></p>
+    <section class="panel" aria-labelledby="delivery-summary"><h2 id="delivery-summary">Delivery status</h2><p class="tracking-code"> <%= parcel.code %></p><p class="status-tag <%= stages.includes(parcel.status) ? '' : 'closed' %>"><%= parcel.status %></p>
+      <% if(parcel.exception){ %>
+        <div class="notice" role="status"><strong><%= issueLabels[parcel.exception] %>.</strong>
+          <%= ({attempted:"We tried to deliver your parcel but could not complete the delivery.",unavailable:"The recipient was not available when we tried to deliver.",address:"We could not deliver to the address given.",held:"Your parcel is being held at one of our branches.",damage:"We are checking the condition of your parcel."})[parcel.exception] %>
+          Please <a href="/contact">contact us</a> to arrange the next step.</div>
+      <% } %>
+      <% if(stageIndex >= 0){ %>
+        <ol class="milestones" aria-label="Delivery progress">
+          <% milestones.forEach((m,i)=>{ %><li class="<%= i < stageIndex || parcel.status === 'Delivered' ? 'done' : i === stageIndex ? 'current' : '' %>"<% if(i === stageIndex){ %> aria-current="step"<% } %>><%= m %></li><% }) %>
+        </ol>
+      <% } %>
       <dl class="key-values"><div><dt>Actual weight</dt><dd><%= parcel.kg %> kg</dd></div><div><dt>Billable weight</dt><dd><%= parcel.billable_kg %> kg</dd></div><div><dt>Zone</dt><dd><%= parcel.zone %></dd></div><div><dt><%= parcel.status==="Booking received"?"Estimated price":"Confirmed price" %></dt><dd><%= money(parcel.amount_cents) %></dd></div><div><dt>Payment</dt><dd><%= ({unpaid:"Not paid",submitted:"Awaiting verification",verified:"Verified",test_paid:"Test payment only",rejected:"Reference rejected"})[parcel.payment_state] %></dd></div></dl>
       <% if(parcel.status==="Booking received"){ %><div class="notice">Rexido staff must confirm the delivery zone before payment.</div><% } %>
       <% if(parcel.status==="Awaiting payment" && ["unpaid","rejected"].includes(parcel.payment_state)){ %><a class="button orange" href="/payment/<%= parcel.code %>">Orange Money payment</a><% } %>
-      <% if(parcel.payment_state==="submitted"){ %><div class="notice">Your reference is awaiting staff verification. Do not pay again unless instructed.</div><% } %>
+      <% if(parcel.payment_state==="submitted" && parcel.status==="Awaiting payment"){ %><div class="notice">Your reference is awaiting staff verification. Do not pay again unless instructed.</div><% } %>
     </section>
     <section class="panel" aria-labelledby="timeline-title"><h2 id="timeline-title">Tracking history</h2><ol class="timeline">
       <% for(const event of parcel.events){ %><li><strong><%= event.label %></strong><span><%= date(event.created_at) %></span></li><% } %>
