@@ -1,0 +1,13 @@
+<div class="page-intro dashboard-heading">
+ <div><p class="eyebrow">STAFF ONLY</p><h1><%= heading %></h1><p>Signed in as <strong><%= staff.full_name %></strong> (<%= staff.username %>) · <%= roleList(staff.roles) %></p></div>
+ <form method="post" action="/staff/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button secondary" type="submit">Sign out</button></form>
+</div>
+<% if(!staff.must_change_password){ %>
+<nav class="dashboard-nav" aria-label="Staff pages">
+  <a href="/staff" <% if(path==="/staff"||path==="/staff/"){ %>aria-current="page"<% } %>>Dashboard</a>
+  <% if(can("users.manage")){ %><a href="/staff/users" <% if(path==="/staff/users"){ %>aria-current="page"<% } %>>Staff accounts</a><% } %>
+  <% if(can("audit.view")){ %><a href="/staff/audit" <% if(path==="/staff/audit"){ %>aria-current="page"<% } %>>Audit log</a><% } %>
+  <a href="/staff/roles" <% if(path==="/staff/roles"){ %>aria-current="page"<% } %>>Roles</a>
+  <a href="/staff/password" <% if(path==="/staff/password"){ %>aria-current="page"<% } %>>Change password</a>
+</nav>
+<% } %>

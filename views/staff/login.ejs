@@ -1,8 +1,10 @@
-<div class="page-intro"><h1>Staff sign in</h1><p>For authorised Rexido staff only.</p></div>
+<div class="page-intro"><h1>Staff sign in</h1><p>For authorised Rexido staff only. Use the username and password your administrator gave you.</p></div>
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
-<% if(!enabled){ %><p class="notice">Staff sign-in is not configured. Set a staff password in the server environment before use.</p><% } %>
+<% if(!enabled){ %><p class="notice">Staff sign-in is not set up yet. Set ADMIN_PASSWORD (at least 12 characters) in the server's .env file and restart to create the first administrator account.</p><% } %>
 <form action="/staff/login" method="post" class="panel stack-form narrow">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
-  <label for="password">Staff password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="300" <%= enabled?"":"disabled" %>>
+  <label for="username">Username</label><input id="username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" value="<%= username %>" <%= enabled?"":"disabled" %>>
+  <label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="300" <%= enabled?"":"disabled" %>>
   <button class="button primary" type="submit" <%= enabled?"":"disabled" %>>Sign in</button>
 </form>
+<p class="hint">Forgotten your password? Ask an administrator to reset it.</p>

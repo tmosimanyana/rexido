@@ -1,0 +1,11 @@
+<%- include("_bar", {heading:"Roles and permissions"}) %>
+<p>What each role can do on this site. A person can hold more than one role. Tools the brief describes for some roles, such as fleet records, invoices and driver assignments, are not built yet.</p>
+<div class="table-scroll">
+<table class="rate-table permission-table">
+  <caption class="visually-hidden">Permissions by role</caption>
+  <thead><tr><th scope="col">Permission</th><% for(const r of Object.values(roles)){ %><th scope="col"><%= r.label %></th><% } %></tr></thead>
+  <tbody>
+    <% for(const [key,label] of Object.entries(permissions)){ %><tr><th scope="row"><%= label %></th><% for(const r of Object.values(roles)){ %><td><% if(r.perms.includes(key)){ %><span aria-hidden="true">✓</span><span class="visually-hidden">Yes</span><% }else{ %><span class="visually-hidden">No</span><% } %></td><% } %></tr><% } %>
+  </tbody>
+</table>
+</div>

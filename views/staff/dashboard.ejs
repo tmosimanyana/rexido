@@ -1,10 +1,29 @@
-<div class="page-intro dashboard-heading">
- <div><p class="eyebrow">STAFF ONLY</p><h1>Operations dashboard</h1><p>Review quotes, verify Orange Money references, update parcels and manage advertisements.</p></div>
- <form method="post" action="/staff/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button secondary" type="submit">Sign out</button></form>
-</div>
+<%- include("_bar", {heading:"Operations dashboard"}) %>
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
 <% if(mode==="demo"){ %><p class="notice"><strong>Test mode.</strong> Payment simulations do not transfer real funds.</p><% } %>
-<nav class="dashboard-nav" aria-label="Staff sections"><a href="#parcels">Parcels</a><a href="#ads">Advertisements</a><a href="#inquiries">Enquiries</a></nav>
+<% const sections=[can("reports.view")&&["overview","Overview"],can("parcels.view")&&["parcels","Parcels"],can("ads.manage")&&["ads","Advertisements"],can("enquiries.view")&&["inquiries","Enquiries"]].filter(Boolean) %>
+<% if(sections.length>1){ %><nav class="dashboard-nav" aria-label="Dashboard sections"><% for(const [id,label] of sections){ %><a href="#<%= id %>"><%= label %></a><% } %></nav><% } %>
+<% if(!sections.length){ %><p class="notice">Your role has no dashboard sections yet. Ask an administrator if you need access.</p><% } %>
+
+<% if(summary){ %>
+<section class="section" aria-labelledby="overview"><h2 id="overview">Overview</h2>
+  <div class="stat-grid">
+    <div class="stat"><strong><%= summary.total %></strong><span>Parcels booked</span></div>
+    <div class="stat"><strong><%= summary.byStatus["Delivered"] || 0 %></strong><span>Delivered</span></div>
+    <div class="stat"><strong><%= summary.openIssues %></strong><span>Open parcel issues</span></div>
+    <div class="stat"><strong><%= summary.awaitingVerification %></strong><span>Payments to verify</span></div>
+    <div class="stat"><strong><%= money(summary.verifiedCents) %></strong><span>Verified payments</span></div>
+    <div class="stat"><strong><%= summary.openEnquiries %></strong><span>Enquiries to review</span></div>
+  </div>
+  <details class="rate-details"><summary>Parcels by status</summary>
+    <table class="rate-table"><thead><tr><th scope="col">Status</th><th scope="col">Parcels</th></tr></thead><tbody>
+      <% for(const s of [...stages,...Object.values(issueLabels).filter(l=>l==="Returned to sender"||l==="Cancelled shipment")]){ %><tr><th scope="row"><%= s %></th><td><%= summary.byStatus[s] || 0 %></td></tr><% } %>
+    </tbody></table>
+  </details>
+</section>
+<% } %>
+
+<% if(can("parcels.view")){ %>
 <section class="section" aria-labelledby="parcels"><h2 id="parcels">Parcel bookings (<%= parcels.length %>)</h2>
  <% if(!parcels.length){ %><p>No bookings yet.</p><% } %>
  <% for(const p of parcels){ %><article class="panel booking-card">
@@ -15,31 +34,35 @@
       <dl class="key-values"><div><dt>Sender</dt><dd><%= p.sender_name %> · <%= p.sender_email %> · <%= p.sender_phone %></dd></div><div><dt>Collection</dt><dd><%= p.pickup %></dd></div><div><dt>Recipient</dt><dd><%= p.recipient_name %> · <%= p.recipient_phone %></dd></div><div><dt>Delivery</dt><dd><%= p.destination %></dd></div></dl>
     </details>
     <p>Payment status: <strong><%= p.payment_state.replaceAll("_"," ") %></strong></p>
-    <% if(p.status==="Booking received"){ %>
+    <% if(p.status==="Booking received" && can("quotes.confirm")){ %>
       <form method="post" action="/staff/parcel/<%= p.code %>/confirm" class="inline-action"><input type="hidden" name="_csrf" value="<%= csrf %>">
         <div><label for="zone-<%= p.id %>">Confirmed zone</label><select id="zone-<%= p.id %>" name="zone"><% for(let i=1;i<=3;i++){ %><option value="<%= i %>" <%= p.zone===i?"selected":"" %>>Zone <%= i %></option><% } %></select></div>
         <button type="submit" class="button primary">Confirm quote</button>
       </form>
     <% } %>
-    <% if(p.payment_state==="submitted" && p.latestPayment){ %>
+    <% if(p.payment_state==="submitted" && p.latestPayment && can("payments.verify")){ %>
       <div class="notice">Reference: <strong><%= p.latestPayment.reference %></strong> · Expected amount: <strong><%= money(p.latestPayment.amount_cents) %></strong>. Verify the transaction in the official merchant portal before approval.</div>
       <form method="post" action="/staff/parcel/<%= p.code %>/payment" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><label class="check-label"><input type="checkbox" name="checked" value="yes"> I personally confirmed the merchant, transaction reference and exact amount in Orange Money records.</label><div class="button-row"><button type="submit" name="decision" value="approve" class="button primary">Verify payment</button><button type="submit" name="decision" value="reject" class="button secondary">Reject reference</button></div></form>
     <% } %>
-    <% if(p.next && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
+    <% if(p.next && can(stagePermission[p.next]) && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
     <% if(p.exception){ %>
       <div class="notice"><strong>Open issue: <%= issueLabels[p.exception] %>.</strong> The parcel cannot move on until the issue is resolved.</div>
-      <form method="post" action="/staff/parcel/<%= p.code %>/issue/clear"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary">Mark issue resolved</button></form>
+      <% if(can("issues.clear")){ %><form method="post" action="/staff/parcel/<%= p.code %>/issue/clear"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary">Mark issue resolved</button></form><% } %>
     <% } %>
-    <% if(p.issues.length){ %>
+    <% const issues=p.issues.filter(k=>can(issuePermission[k])) %>
+    <% if(issues.length){ %>
       <form method="post" action="/staff/parcel/<%= p.code %>/issue" class="inline-action issue-form"><input type="hidden" name="_csrf" value="<%= csrf %>">
-        <div><label for="issue-<%= p.id %>">Record a problem or outcome</label><select id="issue-<%= p.id %>" name="issue"><% for(const key of p.issues){ %><option value="<%= key %>"><%= issueLabels[key] %></option><% } %></select></div>
+        <div><label for="issue-<%= p.id %>">Record a problem or outcome</label><select id="issue-<%= p.id %>" name="issue"><% for(const key of issues){ %><option value="<%= key %>"><%= issueLabels[key] %></option><% } %></select></div>
         <button type="submit" class="button secondary">Record</button>
       </form>
-      <% if(p.issues.includes("cancelled") && p.payment_state!=="unpaid"){ %><p class="hint">A payment has been submitted for this parcel. If you cancel it, arrange any refund separately.</p><% } %>
+      <% if(issues.includes("cancelled") && p.payment_state!=="unpaid"){ %><p class="hint">A payment has been submitted for this parcel. If you cancel it, arrange any refund separately.</p><% } %>
     <% } %>
     <a href="/track?code=<%= p.code %>">Public tracking page</a>
  </article><% } %>
 </section>
+<% } %>
+
+<% if(can("ads.manage")){ %>
 <section class="section" aria-labelledby="ads"><h2 id="ads">Advertisements</h2>
  <div class="two-column">
   <form method="post" action="/staff/ads" class="panel stack-form"><h3>Publish an advertisement</h3><input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -54,4 +77,8 @@
   </div>
  </div>
 </section>
-<section class="section" aria-labelledby="inquiries"><h2 id="inquiries">Customer and advertising enquiries</h2><% if(!inquiries.length){ %><p>No enquiries yet.</p><% } %><% for(const i of inquiries){ %><article class="panel booking-card"><p class="ad-label"><%= i.kind %> · <%= i.resolved?"Reviewed":"New" %></p><h3><%= i.name %><% if(i.business){ %> – <%= i.business %><% } %></h3><p><a href="mailto:<%= i.email %>"><%= i.email %></a></p><p><%= i.message %></p><p class="hint"><%= date(i.created_at) %></p><% if(!i.resolved){ %><form method="post" action="/staff/inquiries/<%= i.id %>/resolve"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Mark reviewed</button></form><% } %></article><% } %></section>
+<% } %>
+
+<% if(can("enquiries.view")){ %>
+<section class="section" aria-labelledby="inquiries"><h2 id="inquiries">Customer enquiries, complaints and advertising requests</h2><% if(!inquiries.length){ %><p>No enquiries yet.</p><% } %><% for(const i of inquiries){ %><article class="panel booking-card"><p class="ad-label"><%= i.kind %> · <%= i.resolved?"Reviewed":"New" %></p><h3><%= i.name %><% if(i.business){ %> – <%= i.business %><% } %></h3><p><a href="mailto:<%= i.email %>"><%= i.email %></a></p><p><%= i.message %></p><p class="hint"><%= date(i.created_at) %></p><% if(!i.resolved && can("enquiries.resolve")){ %><form method="post" action="/staff/inquiries/<%= i.id %>/resolve"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Mark reviewed</button></form><% } %></article><% } %></section>
+<% } %>

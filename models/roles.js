@@ -1,0 +1,77 @@
+/*
+  Staff roles from the website brief (section 4) and what each may do.
+  A person can hold several roles; their permissions are the union.
+  Features the site does not have yet (fleet records, invoices, branch reports) get their
+  permissions when they are built.
+*/
+const PERMISSIONS = {
+  "parcels.view": "See parcel bookings",
+  "reports.view": "See the operations overview",
+  "quotes.confirm": "Confirm delivery zone and price",
+  "payments.verify": "Verify or reject payments",
+  "stage.collect": "Mark parcels collected",
+  "stage.sort": "Record sorting centre and hub scans",
+  "stage.transit": "Mark parcels in transit",
+  "stage.deliver": "Mark parcels out for delivery and delivered",
+  "issues.delivery": "Record failed delivery reasons",
+  "issues.hold": "Hold parcels at a branch",
+  "issues.damage": "Open a damage investigation",
+  "issues.clear": "Mark parcel issues resolved",
+  "shipments.close": "Return to sender or cancel shipments",
+  "enquiries.view": "Read customer enquiries and complaints",
+  "enquiries.resolve": "Mark enquiries reviewed",
+  "ads.manage": "Publish and hide advertisements",
+  "users.manage": "Create staff accounts and assign roles",
+  "audit.view": "Read the audit log"
+}
+
+const STAGE_WORK = ["stage.collect", "stage.sort", "stage.transit", "stage.deliver"]
+const ALL_ISSUES = ["issues.delivery", "issues.hold", "issues.damage", "issues.clear", "shipments.close"]
+
+const ROLES = {
+  director: { label: "Director", description: "Company-wide overview, reports and oversight.",
+    perms: ["parcels.view", "reports.view", "enquiries.view", "audit.view"] },
+  administrator: { label: "Administrator", description: "Staff accounts, permissions, website content and the audit log.",
+    perms: ["parcels.view", "enquiries.view", "enquiries.resolve", "ads.manage", "users.manage", "audit.view"] },
+  operations_manager: { label: "Operations Manager", description: "Courier operations, routes and service performance.",
+    perms: ["parcels.view", "reports.view", "quotes.confirm", ...STAGE_WORK, ...ALL_ISSUES, "enquiries.view"] },
+  branch_manager: { label: "Branch Manager", description: "Branch bookings, parcel records and local customer issues.",
+    perms: ["parcels.view", "reports.view", "quotes.confirm", ...STAGE_WORK, ...ALL_ISSUES, "enquiries.view", "enquiries.resolve"] },
+  sorting_manager: { label: "Sorting Centre Manager", description: "Inbound scans, sorting, dispatch and exception handling.",
+    perms: ["parcels.view", "stage.sort", "stage.transit", "issues.hold", "issues.damage", "issues.clear"] },
+  finance: { label: "Finance Department", description: "Payment records, verification and reconciliation.",
+    perms: ["parcels.view", "reports.view", "payments.verify"] },
+  customer_service: { label: "Customer Service", description: "Customer enquiries, complaints, claims and shipment assistance.",
+    perms: ["parcels.view", "enquiries.view", "enquiries.resolve", "issues.damage"] },
+  transport_manager: { label: "Transport Manager", description: "Vehicles, drivers and movement between hubs.",
+    perms: ["parcels.view", "stage.transit"] },
+  driver: { label: "Driver", description: "Collections, deliveries, status updates and failed delivery reasons.",
+    perms: ["parcels.view", "stage.collect", "stage.transit", "stage.deliver", "issues.delivery"] },
+  warehouse: { label: "Warehouse Staff", description: "Receiving, scanning, sorting and storage.",
+    perms: ["parcels.view", "stage.sort", "issues.hold", "issues.damage"] }
+}
+
+// The permission needed to move a parcel INTO each stage of the journey.
+const STAGE_PERMISSION = {
+  "Parcel collected": "stage.collect",
+  "Received at sorting centre": "stage.sort",
+  "Sorted and dispatched": "stage.sort",
+  "In transit": "stage.transit",
+  "Received at destination hub": "stage.sort",
+  "Out for delivery": "stage.deliver",
+  "Delivered": "stage.deliver"
+}
+const ISSUE_PERMISSION = {
+  attempted: "issues.delivery", unavailable: "issues.delivery", address: "issues.delivery",
+  held: "issues.hold", damage: "issues.damage",
+  returned: "shipments.close", cancelled: "shipments.close"
+}
+
+function permissionsFor(roles) {
+  const set = new Set()
+  for (const r of roles) for (const p of ROLES[r]?.perms || []) set.add(p)
+  return set
+}
+const isRole = r => Object.hasOwn(ROLES, r)
+
+module.exports = { PERMISSIONS, ROLES, STAGE_PERMISSION, ISSUE_PERMISSION, permissionsFor, isRole }

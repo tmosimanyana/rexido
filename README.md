@@ -13,7 +13,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-Use Node.js 24 (or a supported Node version 22.13+ with the built-in `node:sqlite` module). In your new `.env`, set a strong, unique staff password of at least 12 characters. Never commit the .env file or share that password.
+Use Node.js 24 (or a supported Node version 22.13+ with the built-in `node:sqlite` module). In your new `.env`, set ADMIN_PASSWORD to a strong, unique password of at least 12 characters. On the first start with no staff accounts, it creates the first administrator, username `admin`, who must choose a new password at first sign-in. After that, ADMIN_PASSWORD is not used. Never commit the .env file or share that password.
 
 ```text
 PORT=5500
@@ -49,7 +49,7 @@ npm test
 - public/images/rexido-logo.webp and public/images/rexido-hero.webp: the supplied official-style Rexido artwork, preserved without cropping or editing. The hero displays the entire billboard and repeats its advertised phone, WhatsApp, email and location in selectable text. The artwork is promotional and does not independently establish ownership of the illustrated aircraft or van.
 - routes, controllers, models: separate request routes, application logic and data access.
 - data/rates.json: all 60 half-kilogram rows and three zone rates, transcribed from the provided Rexido Couriers domestic price list without changing values.
-- data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, staff sessions and enquiries. Keep it private and backed up.
+- data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, enquiries, staff accounts (passwords stored as scrypt hashes), staff sessions and the audit log. Keep it private and backed up.
 - utilities: input validation, CSRF protection and simple request limiting.
 - tests: end-to-end HTTP and model tests.
 
@@ -66,11 +66,20 @@ The local database uses SQLite through Node so no separate PostgreSQL account is
 
 Keep tracking codes private. They are bearer identifiers for public status and payment references and are deliberately hard to guess. No live GPS positioning is claimed; tracking records staff-entered status events.
 
-## 4. Advertisements
+## 4. Staff accounts, roles and the audit log
+
+- Each employee has their own username and password. Administrators create accounts at /staff/users; the system generates a temporary password, shown once, that the person must replace at first sign-in. Administrators can change roles, reset passwords and deactivate accounts. The last active administrator cannot be removed or deactivated, and nobody can deactivate themselves.
+- The 10 roles from the brief are defined in models/roles.js: Director, Administrator, Operations Manager, Branch Manager, Sorting Centre Manager, Finance Department, Customer Service, Transport Manager, Driver and Warehouse Staff. A person can hold several roles. /staff/roles shows the full permission table. Each parcel step needs a specific permission, for example drivers record collection and delivery but not sorting scans, and only Finance verifies payments.
+- The dashboard shows each person only the sections and buttons their roles allow; the server checks the same permissions on every action.
+- The audit log (/staff/audit, Director and Administrator) records sign-ins, failed sign-ins, password changes, account and role changes, and every action on parcels, payments, advertisements and enquiries.
+- Sign-in allows 10 failed attempts per address per 15 minutes; successful sign-ins do not count. Changing a password, resetting it or deactivating an account ends that person's sessions. Existing shared-password sessions are cleared when upgrading.
+- Not built yet: driver assignments (drivers currently see every parcel), fleet records, invoices and branch-level data separation.
+
+## 5. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 5. Orange Money: test mode versus real payments
+## 6. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -80,7 +89,7 @@ Real merchant payments:
 - Customers receive the confirmed BWP amount and use the official wallet merchant payment menu to pay on their phone, then submit the payment reference on this site.
 - Staff must check the merchant transaction records for the exact reference, amount and receipt before marking a payment verified. Duplicate references are rejected. A reference alone does not prove payment.
 - The site never collects wallet PINs, OTPs, or card details. Do not ask customers to share these secrets.
-- Use a separate clean production database (do not carry demo bookings into live operations), configure HTTPS and a strong staff password, and set NODE_ENV=production.
+- Use a separate clean production database (do not carry demo bookings into live operations), configure HTTPS and a strong ADMIN_PASSWORD, and set NODE_ENV=production.
 
 If you want fully automated Orange Money Web Payment (provider-hosted online checkout with verified server-side status/callbacks), apply for Web Payment API access; Orange requires merchant onboarding. Implementation of the live API requires the merchant-specific documentation, sandbox credentials, callback verification method and approved endpoint/currency details. Those were not supplied, so the packaged workflow is manual merchant payment + staff verification, not a live automated API integration.
 
@@ -90,18 +99,18 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 6. Before going live
+## 7. Before going live
 
-The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add staff individual accounts and roles, account recovery, comprehensive audit logs, notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
+The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 7. Visual and usability tests
+## 8. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 
 Development checks completed in the build environment:
-- All 4 automated Node test cases passed, including the complete HTTP booking, staff, payment simulation, tracking and ad flow.
+- All 9 automated Node test cases pass, including the complete HTTP booking, staff accounts and permissions, payment simulation, tracking and ad flow.
 - All 6 public pages rendered at 320, 390, 768 and 1280px without horizontal overflow or broken images.
 - axe-core WCAG 2/2.1 A and AA checks returned zero violations on the public pages at 390/1280px and on populated tracking, payment and staff dashboard pages at 320/1280px. This does not replace manual WAVE testing or an accessibility audit.
 - The real merchant payment flow was tested only with an in-memory simulated reference, not with a real Orange Money account.

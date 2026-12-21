@@ -53,6 +53,44 @@ test("parcel journey follows the brief's stages; problems pause it; outcomes end
     assert.throws(()=>store.confirmQuote(r.code,1));assert.throws(()=>store.submitPayment(r.code,"OM-X1234","manual"))
   } finally {store.db.close()}
 })
+test("all 10 roles from the brief exist, and every parcel step and issue is covered by some role",()=>{
+  const {ROLES,PERMISSIONS,STAGE_PERMISSION,ISSUE_PERMISSION,permissionsFor}=require("../models/roles")
+  const {STAGES,EXCEPTIONS,OUTCOMES,COLLECTED}=require("../models/store")
+  assert.deepEqual(Object.values(ROLES).map(r=>r.label),["Director","Administrator","Operations Manager","Branch Manager","Sorting Centre Manager","Finance Department","Customer Service","Transport Manager","Driver","Warehouse Staff"])
+  for(const r of Object.values(ROLES))for(const p of r.perms)assert.ok(Object.hasOwn(PERMISSIONS,p),r.label+": "+p)
+  const everyone=permissionsFor(Object.keys(ROLES))
+  for(const p of Object.keys(PERMISSIONS))assert.ok(everyone.has(p),"no role has "+p)
+  for(const s of STAGES.slice(COLLECTED))assert.ok(STAGE_PERMISSION[s],s)
+  for(const k of [...Object.keys(EXCEPTIONS),...Object.keys(OUTCOMES)])assert.ok(ISSUE_PERMISSION[k],k)
+  assert.deepEqual([...permissionsFor(["driver","warehouse"])].filter(p=>p.startsWith("stage.")).sort(),["stage.collect","stage.deliver","stage.sort","stage.transit"])
+  assert.ok(!permissionsFor(["director"]).has("payments.verify"))
+})
+test("staff accounts: hashed passwords, unique usernames, inactive accounts and last-administrator protection",()=>{
+  const store=createStore(":memory:")
+  try{
+    const admin=store.createUser({username:"Boss",fullName:"Boss",roles:["administrator"],password:"a-long-password-1"})
+    assert.equal(admin.username,"boss");assert.equal(admin.must_change_password,1)
+    assert.doesNotMatch(store.db.prepare("SELECT password_hash FROM staff_users").get().password_hash,/a-long-password-1/)
+    assert.throws(()=>store.createUser({username:"boss",fullName:"X",roles:["driver"],password:"a-long-password-2"}),/taken/)
+    assert.throws(()=>store.createUser({username:"x",fullName:"X",roles:["driver"],password:"a-long-password-2"}),/3–32/)
+    assert.throws(()=>store.createUser({username:"xyz",fullName:"X",roles:["pilot"],password:"a-long-password-2"}),/valid roles/)
+    assert.throws(()=>store.createUser({username:"xyz",fullName:"X",roles:["driver"],password:"short"}),/at least 12/)
+    assert.equal(store.verifyLogin("boss","wrong-password-x"),null)
+    assert.equal(store.verifyLogin("nobody","a-long-password-1"),null)
+    assert.equal(store.verifyLogin(" BOSS ","a-long-password-1").id,admin.id)
+    const token=store.createSession(admin.id)
+    assert.ok(store.sessionUser(token).perms.has("users.manage"))
+    assert.throws(()=>store.setRoles(admin.id,["driver"]),/active administrator/)
+    assert.throws(()=>store.setActive(admin.id,false,admin.id),/own account/)
+    const d=store.createUser({username:"drv",fullName:"Driver",roles:["driver"],password:"a-long-password-3"})
+    const dToken=store.createSession(d.id)
+    store.setActive(d.id,false,admin.id)
+    assert.equal(store.sessionUser(dToken),null);assert.equal(store.verifyLogin("drv","a-long-password-3"),null)
+    store.changeOwnPassword(admin.id,"a-long-password-1","a-new-long-password")
+    assert.equal(store.sessionUser(token),null)   // changing the password ends existing sessions
+    assert.equal(store.verifyLogin("boss","a-new-long-password").must_change_password,0)
+  } finally {store.db.close()}
+})
 test("existing databases gain the new booking columns without losing parcels",()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"rexido-")),file=path.join(dir,"old.sqlite")
   const old=new DatabaseSync(file)
@@ -113,7 +151,8 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     let body
     if(method==="POST"){
       headers["Content-Type"]="application/x-www-form-urlencoded"
-      body=new URLSearchParams({...data,...(includeCsrf?{_csrf:jar.rexido_csrf}:{})})
+      body=new URLSearchParams()
+      for(const [k,v] of Object.entries({...data,...(includeCsrf?{_csrf:jar.rexido_csrf}:{})})) for(const one of [].concat(v)) body.append(k,one)
     }
     const response=await fetch(base+url,{method,headers,body,redirect:"manual"})
     for(const cookie of response.headers.getSetCookie()){
@@ -123,6 +162,22 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
   }
   const get=url=>request(url)
   const post=(url,data,extra={})=>request(url,{method:"POST",data,...extra})
+  const passwords={}
+  // Signs in; a first sign-in with a temporary password is followed by choosing a permanent one.
+  async function signIn(username,password) {
+    const r=await post("/staff/login",{username,password});assert.equal(r.response.status,303,"sign in "+username)
+    if(r.response.headers.get("location")==="/staff/password"){
+      assert.equal((await get("/staff")).response.status,303)   // nothing else until the password is changed
+      const next=username+"-chosen-password"
+      assert.equal((await post("/staff/password",{currentPassword:password,newPassword:next,confirmPassword:next})).response.status,303)
+      password=next
+    }
+    passwords[username]=password
+  }
+  async function createAccount(username,roles) {
+    const r=await post("/staff/users",{fullName:"Test "+username,username,roles});assert.equal(r.response.status,200)
+    return r.html.match(/class="temp-password">([^<]+)</)[1]
+  }
   try {
     for(const url of ["/","/about","/services","/rates","/zones","/branches","/business","/contact","/international","/careers","/faqs","/claims","/policies","/book","/track","/advertise","/special-quote","/staff/login"]){
       const {response,html}=await get(url);assert.equal(response.status,200,url);assert.match(html,/media="screen"/);assert.match(html,/<h1[ >]/)
@@ -150,7 +205,26 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.match(ref,/^RX-[A-F0-9]{18}$/)
     const tracking=await get("/track?code="+ref)
     assert.match(tracking.html,/Booking received/); assert.doesNotMatch(tracking.html,/sender@example\.test|Collection test address/)
-    const login=await post("/staff/login",{password:"test-password-long"});assert.equal(login.response.status,303)
+    // Accounts: the first administrator comes from ADMIN_PASSWORD and must choose a new password.
+    assert.equal((await post("/staff/login",{username:"admin",password:"wrong-password-here"})).response.status,401)
+    const firstLogin=await post("/staff/login",{username:"Admin",password:"test-password-long"})
+    assert.equal(firstLogin.response.headers.get("location"),"/staff/password")
+    assert.match((await post("/staff/password",{currentPassword:"nope",newPassword:"another-long-one",confirmPassword:"another-long-one"})).html,/current password is not correct/)
+    assert.match((await post("/staff/password",{currentPassword:"test-password-long",newPassword:"another-long-one",confirmPassword:"different-long-one"})).html,/do not match/)
+    assert.match((await post("/staff/password",{currentPassword:"test-password-long",newPassword:"short",confirmPassword:"short"})).html,/at least 12/)
+    assert.equal((await post("/staff/password",{currentPassword:"test-password-long",newPassword:"admin-chosen-password",confirmPassword:"admin-chosen-password"})).response.status,303)
+    passwords.admin="admin-chosen-password"
+    assert.equal((await get("/staff/users")).response.status,200)
+    const branchTemp=await createAccount("branch.mgr",["branch_manager"])
+    const driverTemp=await createAccount("driver1",["driver"])
+    const financeTemp=await createAccount("cash.fin",["finance","customer_service"])
+    assert.match((await post("/staff/users",{fullName:"Dup",username:"driver1",roles:["driver"]})).html,/already taken/)
+    assert.match((await post("/staff/users",{fullName:"No role",username:"norole"})).html,/at least one role/)
+    assert.match((await post("/staff/users/1/roles",{roles:["director"]})).html,/At least one active administrator/)
+    assert.equal((await post("/staff/parcel/"+ref+"/confirm",{zone:"2"})).response.status,403)   // administrators do not price parcels
+
+    await signIn("branch.mgr",branchTemp)
+    assert.equal((await get("/staff/users")).response.status,403)
     const dash=await get("/staff")
     assert.equal(dash.response.status,200)
     assert.match(dash.html,/Boxed test documents/);assert.match(dash.html,new RegExp("Collect on <strong>"+sample.collectionDate));assert.match(dash.html,/40 × 30 × 20\.5 cm/)
@@ -160,7 +234,17 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await post("/payment/"+ref,{})).response.status,303)
     assert.match((await get("/track?code="+ref)).html,/Test payment only/)
     assert.equal((await post("/payment/"+ref,{})).response.status,400)
-    for(let i=0;i<6;i++)assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
+    await signIn("driver1",driverTemp)
+    const driverDash=(await get("/staff")).html
+    assert.match(driverDash,/Mark as Parcel collected/);assert.doesNotMatch(driverDash,/Confirm quote|Record a problem/)
+    assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)        // driver collects
+    assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,403)        // but cannot record sorting
+    assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"held"})).response.status,403)
+    assert.equal((await post("/staff/inquiries/1/resolve",{})).response.status,403)
+    assert.equal((await get("/staff/audit")).response.status,403)
+    assert.equal(store.findParcel(ref).status,"Parcel collected")
+    await signIn("branch.mgr",passwords["branch.mgr"])
+    for(let i=0;i<5;i++)assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
     const outForDelivery=await get("/track?code="+ref)
     assert.match(outForDelivery.html,/aria-current="step">Out for delivery/)
     assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"unavailable"})).response.status,303)
@@ -171,12 +255,31 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)
     const delivered=await get("/track?code="+ref)
     assert.match(delivered.html,/Delivered/);assert.match(delivered.html,/Issue resolved: recipient unavailable/);assert.doesNotMatch(delivered.html,/class="notice" role="status"/)
+    assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Blocked",description:"Branch managers cannot publish ads",url:""})).response.status,403)
+    await signIn("cash.fin",financeTemp)
+    const finDash=(await get("/staff")).html
+    assert.match(finDash,/Verified payments/);assert.match(finDash,/Damaged parcel report/);assert.doesNotMatch(finDash,/Mark as /)
+    await signIn("admin",passwords.admin)
     assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Sample sponsor",description:"Example test listing",url:"https://example.com"})).response.status,303)
     assert.match((await get("/")).html,/Sample sponsor/)
     assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Unsafe link",description:"Must not publish",url:"javascript:alert(1)"})).response.status,400)
     assert.equal((await post("/inquiry/advertising",{name:"Example customer",business:"Test business",email:"person@example.test",message:"Request a sponsored placement"})).response.status,201)
     const staffView=(await get("/staff")).html
     assert.match(staffView,/Request a sponsored placement/);assert.match(staffView,/complaint or claim/);assert.match(staffView,/Damaged parcel report/)
+    const log=(await get("/staff/audit")).html
+    for(const s of ["Sign-in failed","Password changed","Account created","Quote confirmed","Status updated","Issue recorded","Issue resolved","Advertisement published"])assert.match(log,new RegExp(s),s)
+    assert.match(log,/driver1<\/td><td>Status updated<\/td><td class="tracking-code">RX-[A-F0-9]{18}<\/td><td>Parcel collected/)
+    // Deactivated staff can no longer sign in; resetting a password issues a new temporary one.
+    const driverId=store.listUsers().find(u=>u.username==="driver1").id
+    assert.equal((await post("/staff/users/"+driverId+"/active",{active:"0"})).response.status,303)
+    assert.match((await post("/staff/users/1/active",{active:"0"})).html,/cannot deactivate your own account/)
+    const resetTemp=(await post("/staff/users/"+store.listUsers().find(u=>u.username==="branch.mgr").id+"/reset",{})).html.match(/class="temp-password">([^<]+)</)[1]
+    assert.equal((await post("/staff/login",{username:"driver1",password:passwords.driver1})).response.status,401)
+    assert.equal((await post("/staff/login",{username:"branch.mgr",password:passwords["branch.mgr"]})).response.status,401)
+    assert.equal((await post("/staff/login",{username:"branch.mgr",password:resetTemp})).response.headers.get("location"),"/staff/password")
+    // Many successful sign-ins above did not count; repeated wrong passwords from one address are blocked.
+    const statuses=[];for(let i=0;i<10;i++)statuses.push((await post("/staff/login",{username:"admin",password:"guess-"+i+"-password"})).response.status)
+    assert.ok(statuses.includes(401) && statuses.at(-1)===429,statuses.join(","))
     assert.equal((await post("/staff/logout",{})).response.status,303)
     assert.equal((await get("/staff")).response.status,303)
   } finally {await new Promise(resolve=>server.close(resolve));store.db.close()}

@@ -37,15 +37,18 @@ function csrf(production) {
     next()
   }
 }
-function limiter(max, periodMs) {
+// With onlyFailures, successful requests (status below 400) do not count, so many staff
+// signing in from one office connection are not locked out; repeated wrong passwords still are.
+function limiter(max, periodMs, {onlyFailures=false}={}) {
   const attempts=new Map()
   return (req,res,next)=>{
     const now=Date.now(), key=req.ip
     if(attempts.size>2000) for(const [k,v] of attempts) if(v.until<now) attempts.delete(k)
     let a=attempts.get(key)
     if(!a || a.until<now) {a={count:0,until:now+periodMs};attempts.set(key,a)}
+    if(a.count>=max) return res.status(429).render("message",{title:"Please wait",heading:"Too many requests",message:"Please try again in a few minutes.",link:"/",linkText:"Return home"})
     a.count++
-    if(a.count>max) return res.status(429).render("message",{title:"Please wait",heading:"Too many requests",message:"Please try again in a few minutes.",link:"/",linkText:"Return home"})
+    if(onlyFailures) res.on("finish",()=>{ if(res.statusCode<400) a.count=Math.max(0,a.count-1) })
     next()
   }
 }

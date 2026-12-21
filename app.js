@@ -20,7 +20,7 @@ function createApp(options={}) {
   if(paymentMode==="manual" && !/^[A-Za-z0-9-]{1,32}$/.test(merchantCode)) throw new Error("Set your official Orange Money merchant code before enabling manual payments.")
   const config={production,paymentMode,merchantCode,adminPassword}
   const store=options.store||createStore()
-  if(!production && adminPassword.length<12) console.log("Staff sign-in is disabled until ADMIN_PASSWORD is set to at least 12 characters in .env.")
+  if(store.countUsers()===0 && adminPassword.length<12) console.log("No staff accounts yet. Set ADMIN_PASSWORD (at least 12 characters) in .env and restart to create the first administrator, username \"admin\".")
   const app=express()
   app.disable("x-powered-by")
   app.set("view engine","ejs")

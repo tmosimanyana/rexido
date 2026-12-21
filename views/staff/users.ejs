@@ -1,0 +1,50 @@
+<%- include("_bar", {heading:"Staff accounts"}) %>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% if(notice){ %>
+  <div class="success" role="status">
+    <p><strong><%= notice.text %></strong></p>
+    <p>Username: <code><%= notice.username %></code><br>Temporary password: <code class="temp-password"><%= notice.password %></code></p>
+    <p>Give this to the person privately. It is shown only once, and they must choose their own password when they first sign in.</p>
+  </div>
+<% } %>
+
+<section class="section" aria-labelledby="new-user-title">
+  <form method="post" action="/staff/users" class="panel stack-form">
+    <h2 id="new-user-title">Add a staff member</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-grid">
+      <div><label for="fullName">Full name</label><input id="fullName" name="fullName" required maxlength="100" autocomplete="off"></div>
+      <div><label for="new-username">Username</label><input id="new-username" name="username" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="username-hint"><p class="hint" id="username-hint">3–32 letters, numbers, dots, dashes or underscores, e.g. <code>t.molefe</code>.</p></div>
+    </div>
+    <fieldset class="role-picker"><legend>Roles</legend>
+      <% for(const [key,r] of Object.entries(roles)){ %><label class="check-label"><input type="checkbox" name="roles" value="<%= key %>"> <span><strong><%= r.label %></strong> – <%= r.description %></span></label><% } %>
+    </fieldset>
+    <p class="hint">A temporary password is created for them. See <a href="/staff/roles">what each role can do</a>.</p>
+    <button type="submit" class="button primary">Create account</button>
+  </form>
+</section>
+
+<section class="section" aria-labelledby="user-list-title">
+  <h2 id="user-list-title">Accounts (<%= users.length %>)</h2>
+  <% for(const u of users){ %>
+    <article class="panel booking-card">
+      <div class="section-heading"><h3><%= u.full_name %> <span class="hint">(<%= u.username %>)</span></h3><span class="status-tag <%= u.active ? '' : 'closed' %>"><%= u.active ? "Active" : "Deactivated" %></span></div>
+      <p><%= roleList(u.roles) %></p>
+      <p class="hint">Last sign-in: <%= u.last_login_at ? date(u.last_login_at) : "never" %><% if(u.must_change_password){ %> · Temporary password not yet changed<% } %></p>
+      <details><summary>Change roles</summary>
+        <form method="post" action="/staff/users/<%= u.id %>/roles" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>">
+          <fieldset class="role-picker"><legend class="visually-hidden">Roles for <%= u.full_name %></legend>
+            <% for(const [key,r] of Object.entries(roles)){ %><label class="check-label"><input type="checkbox" name="roles" value="<%= key %>" <%= u.roles.includes(key) ? "checked" : "" %>> <%= r.label %></label><% } %>
+          </fieldset>
+          <button type="submit" class="button secondary small">Save roles</button>
+        </form>
+      </details>
+      <div class="button-row user-actions">
+        <% if(u.id !== staff.id){ %>
+          <form method="post" action="/staff/users/<%= u.id %>/active"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="active" value="<%= u.active ? 0 : 1 %>"><button type="submit" class="button secondary small"><%= u.active ? "Deactivate" : "Reactivate" %></button></form>
+        <% } %>
+        <% if(u.active){ %><form method="post" action="/staff/users/<%= u.id %>/reset"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Reset password</button></form><% } %>
+      </div>
+    </article>
+  <% } %>
+</section>

@@ -3,6 +3,7 @@ const path = require("node:path")
 const fs = require("node:fs")
 const crypto = require("node:crypto")
 const { quote } = require("./rates")
+const { attachUsers } = require("./users")
 
 // Main parcel journey. Indexes 0-2 are the booking and payment steps; 3 onward follow the parcel itself.
 const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Parcel collected", "Received at sorting centre", "Sorted and dispatched", "In transit", "Received at destination hub", "Out for delivery", "Delivered"]
@@ -141,24 +142,29 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     if (!p || STAGES.indexOf(p.status)<2 || p.status === STAGES.at(-1)) return null
     return STAGES[STAGES.indexOf(p.status)+1]
   }
-  function progress(ref, mode) {
+  // guard(nextStage) may throw to refuse the move, e.g. when the signed-in role may not record that stage.
+  function progress(ref, mode, guard) {
     return tx(() => {
       const p = findParcel(ref)
       if (p?.exception) throw new Error("Resolve the open issue before moving this parcel on.")
       const next = nextStage(p)
       if (!next ||(p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
+      guard?.(next)
       run("UPDATE parcels SET status=? WHERE id=?",next,p.id)
       addEvent(p.id,next)
+      return next
     })
   }
-  function recordIssue(ref, key) {
+  function recordIssue(ref, key, guard) {
     return tx(() => {
       const p = findParcel(ref)
       if (!p) throw new Error("Parcel not found.")
       if (!allowedIssues(p).includes(key)) throw new Error("That update is not available for this parcel at its current stage.")
+      guard?.(key)
       if (Object.hasOwn(OUTCOMES, key)) run("UPDATE parcels SET status=?,exception=NULL WHERE id=?", OUTCOMES[key], p.id)
       else run("UPDATE parcels SET exception=? WHERE id=?", key, p.id)
       addEvent(p.id, OUTCOMES[key] || EXCEPTIONS[key])
+      return OUTCOMES[key] || EXCEPTIONS[key]
     })
   }
   function clearIssue(ref) {
@@ -167,7 +173,20 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       if (!p?.exception) throw new Error("This parcel has no open issue.")
       run("UPDATE parcels SET exception=NULL WHERE id=?", p.id)
       addEvent(p.id, "Issue resolved: " + EXCEPTIONS[p.exception].toLowerCase())
+      return EXCEPTIONS[p.exception]
     })
+  }
+  // Figures for the operations overview. Test payments are excluded from money totals.
+  function summary() {
+    const byStatus = all("SELECT status, COUNT(*) AS n FROM parcels GROUP BY status")
+    return {
+      total: byStatus.reduce((t, r) => t + r.n, 0),
+      byStatus: Object.fromEntries(byStatus.map(r => [r.status, r.n])),
+      openIssues: get("SELECT COUNT(*) AS n FROM parcels WHERE exception IS NOT NULL").n,
+      awaitingVerification: get("SELECT COUNT(*) AS n FROM payments WHERE state='submitted'").n,
+      verifiedCents: get("SELECT COALESCE(SUM(amount_cents),0) AS c FROM payments WHERE state='verified'").c,
+      openEnquiries: get("SELECT COUNT(*) AS n FROM inquiries WHERE resolved=0").n
+    }
   }
   function listParcels() {
     return all("SELECT * FROM parcels ORDER BY id DESC LIMIT 150").map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
@@ -180,19 +199,21 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     if (url) { const parsed=new URL(url); if (parsed.username || parsed.password || parsed.protocol!=="https:") throw new Error("Invalid ad link.") }
     run("INSERT INTO ads(kind,title,description,url,active,created_at) VALUES(?,?,?,?,1,?)",kind,title,description,url,stamp())
   }
-  function toggleAd(id) { run("UPDATE ads SET active=1-active WHERE id=?",Number(id)) }
+  function toggleAd(id) {
+    const ad = get("SELECT * FROM ads WHERE id=?", Number(id))
+    if (!ad) throw new Error("Advertisement not found.")
+    run("UPDATE ads SET active=1-active WHERE id=?", ad.id)
+    return { ...ad, active: 1 - ad.active }
+  }
   function createInquiry(b) { run("INSERT INTO inquiries(kind,name,business,email,message,created_at) VALUES(?,?,?,?,?,?)",b.kind,b.name,b.business,b.email,b.message,stamp()) }
   function listInquiries() { return all("SELECT * FROM inquiries ORDER BY id DESC LIMIT 150") }
-  function resolveInquiry(id) { run("UPDATE inquiries SET resolved=1 WHERE id=?",Number(id)) }
-  function hash(t) { return crypto.createHash("sha256").update(t).digest("hex") }
-  function createSession() {
-    const token=crypto.randomBytes(32).toString("hex")
-    run("DELETE FROM staff_sessions WHERE expires<?",Date.now())
-    run("INSERT INTO staff_sessions(token_hash,expires) VALUES(?,?)",hash(token),Date.now()+8*60*60*1000)
-    return token
+  function resolveInquiry(id) {
+    const i = get("SELECT * FROM inquiries WHERE id=?", Number(id))
+    if (!i) throw new Error("Enquiry not found.")
+    run("UPDATE inquiries SET resolved=1 WHERE id=?", i.id)
+    return i
   }
-  function validSession(t) { return /^[a-f0-9]{64}$/.test(t||"") && !!get("SELECT 1 FROM staff_sessions WHERE token_hash=? AND expires>?",hash(t),Date.now()) }
-  function revokeSession(t) { if(t) run("DELETE FROM staff_sessions WHERE token_hash=?",hash(t)) }
-  return {db,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry,createSession,validSession,revokeSession}
+  const users = attachUsers(db, { run, get, all, tx, stamp })
+  return {db,...users,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

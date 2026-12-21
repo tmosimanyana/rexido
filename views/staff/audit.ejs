@@ -1,0 +1,13 @@
+<%- include("_bar", {heading:"Audit log"}) %>
+<p>Sign-ins, account changes and every staff action on parcels, payments, advertisements and enquiries. Newest first; the latest <%= entries.length %> entries are shown.</p>
+<% if(!entries.length){ %><p>No entries yet.</p><% }else{ %>
+<div class="table-scroll">
+<table class="rate-table audit-table">
+  <caption class="visually-hidden">Audit log entries</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Item</th><th scope="col">Details</th></tr></thead>
+  <tbody>
+    <% for(const e of entries){ %><tr><td><%= date(e.created_at) %></td><td><%= e.username %></td><td><%= e.action %></td><td class="tracking-code"><%= e.target %></td><td><%= e.detail %></td></tr><% } %>
+  </tbody>
+</table>
+</div>
+<% } %>
