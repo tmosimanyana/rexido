@@ -708,3 +708,102 @@ test("reports page: managers see it and can download the CSV; other roles are re
     assert.doesNotMatch((await drv.get("/staff")).html,/staff\/reports/)
   } finally { server.close() }
 })
+test("customer service tools: search, reset password, change email, link own guest bookings, deactivate", ()=>{
+  const store=createStore(":memory:")
+  try{
+    const reg=(fullName,em,phone)=>store.registerCustomer({fullName,email:em,phone,password:"customer-password-1",confirmPassword:"customer-password-1"})
+    const alice=reg("Alice Example","alice@example.test","+267 71 234 567"), bob=reg("Bob 100%_Real","bob@example.test","72345678")
+    const mine=store.createParcel({...sample,customerId:alice.id})
+    const guest=store.createParcel({...sample,email:"Alice@Example.test"})
+    const other=store.createParcel(sample)
+
+    const names=q=>store.searchCustomers(q).customers.map(c=>c.full_name)
+    assert.deepEqual(names("a"),[])                                                  // too short
+    assert.deepEqual(names("ALICE"),["Alice Example"])
+    assert.deepEqual(names("71234567"),["Alice Example"]);assert.deepEqual(names("267 71-234-567"),["Alice Example"])
+    assert.deepEqual(names("100%_"),["Bob 100%_Real"]);assert.deepEqual(names("%"),[])   // wildcards are literal
+    assert.deepEqual(names(mine.code.toLowerCase()),["Alice Example"])
+    assert.equal(store.searchCustomers(guest.code).guestParcel.code,guest.code)
+    assert.equal(store.getCustomerForStaff(alice.id).parcels,1)
+    assert.ok(!("password_hash" in store.getCustomerForStaff(alice.id)))
+
+    // Only unlinked bookings made with the account's email (any letter case) can be linked.
+    assert.deepEqual(store.unlinkedBookings(store.getCustomerForStaff(alice.id)).map(p=>p.code),[guest.code])
+    assert.throws(()=>store.linkBooking(alice.id,other.code),/account email/)
+    assert.throws(()=>store.linkBooking(bob.id,guest.code),/account email/)
+    store.linkBooking(alice.id,guest.code)
+    assert.throws(()=>store.linkBooking(alice.id,guest.code),/already linked/)
+    assert.deepEqual(store.customerParcels(alice.id).map(p=>p.code).sort(),[mine.code,guest.code].sort())
+
+    // Reset: temporary password works, must be changed, other sessions end.
+    const session=store.createCustomerSession(alice.id)
+    store.resetCustomerPassword(alice.id,"temporary-pass-123")
+    assert.equal(store.customerSession(session),null)
+    assert.equal(store.verifyCustomerLogin("alice@example.test","customer-password-1"),null)
+    assert.equal(store.verifyCustomerLogin("alice@example.test","temporary-pass-123").must_change_password,true)
+    store.changeCustomerPassword(alice.id,"temporary-pass-123","alice-new-password","alice-new-password")
+    assert.equal(store.verifyCustomerLogin("alice@example.test","alice-new-password").must_change_password,false)
+
+    // Email changes: valid, unique, and the customer signs in with the new one.
+    assert.throws(()=>store.changeCustomerEmail(alice.id,"BOB@example.test"),/Another account/)
+    assert.throws(()=>store.changeCustomerEmail(alice.id,"not-an-email"),/email/i)
+    assert.throws(()=>store.changeCustomerEmail(alice.id,"alice@example.test"),/already/)
+    assert.deepEqual(store.changeCustomerEmail(alice.id,"Alice.New@Example.test"),{before:"alice@example.test",after:"alice.new@example.test"})
+    assert.ok(store.verifyCustomerLogin("alice.new@example.test","alice-new-password"))
+
+    // Deactivated: cannot sign in, sessions end; reactivating restores access.
+    const s2=store.createCustomerSession(bob.id)
+    store.setCustomerActive(bob.id,false)
+    assert.equal(store.customerSession(s2),null);assert.equal(store.verifyCustomerLogin("bob@example.test","customer-password-1"),null)
+    store.setCustomerActive(bob.id,true)
+    assert.ok(store.verifyCustomerLogin("bob@example.test","customer-password-1"))
+  } finally {store.db.close()}
+})
+
+test("customer service pages: roles, identity check, one-time temporary password, forced change and audit", async()=>{
+  const store=createStore(":memory:")
+  const {app}=createApp({store,paymentMode:"demo",adminPassword:"test-password-long"})
+  const server=app.listen(0,"127.0.0.1")
+  await new Promise(resolve=>server.on("listening",resolve))
+  const base="http://127.0.0.1:"+server.address().port
+  try {
+    for(const [username,roles] of [["service1",["customer_service"]],["director1",["director"]],["warehouse1",["warehouse"]]])
+      store.createUser({username,fullName:username,roles,password:username+"-password-long",mustChange:false})
+    const signIn=async username=>{const c=client(base);await c.get("/staff/login");await c.post("/staff/login",{username,password:username+"-password-long"});return c}
+    const cs=await signIn("service1"),boss=await signIn("director1"),wh=await signIn("warehouse1")
+    const cust=store.registerCustomer({fullName:"Carol Caller",email:"carol@example.test",phone:"73333333",password:"carol-password-1",confirmPassword:"carol-password-1"})
+    const page="/staff/customers/"+cust.id
+
+    assert.match((await cs.get("/staff")).html,/href="\/staff\/customers"/)
+    assert.match((await cs.get("/staff/customers?q=carol")).html,/Carol Caller/)
+    assert.match((await cs.get("/staff/customers?q=nobody-here")).html,/No customer accounts match/)
+    assert.equal((await wh.get("/staff/customers")).status,403)
+    assert.equal((await wh.get(page)).status,403)
+    const view=await boss.get(page)
+    assert.equal(view.status,200);assert.doesNotMatch(view.html,/Reset password/)      // directors can look, not change
+    assert.equal((await boss.post(page+"/reset",{identityChecked:"yes"})).status,403)
+    assert.equal((await cs.get("/staff/customers/999")).status,404)
+
+    assert.match((await cs.post(page+"/reset",{})).html,/Confirm that you have checked/)
+    assert.match((await cs.post(page+"/reset",{active:"1"})).html,/Confirm that you have checked/)
+    const reset=await cs.post(page+"/reset",{identityChecked:"yes"})
+    const temp=reset.html.match(/class="temp-password">([^<]+)</)[1]
+    assert.doesNotMatch((await cs.get(page)).html,new RegExp(temp))                  // shown only once
+
+    // The customer signs in with it and must change it before using their account.
+    const carol=client(base);await carol.start()
+    assert.equal((await carol.post("/account/login",{email:"carol@example.test",password:temp})).status,303)
+    assert.equal((await carol.get("/account")).location,"/account/settings")
+    assert.match((await carol.get("/account/settings")).html,/Choose a new password/)
+    assert.equal((await carol.post("/account/password",{currentPassword:temp,newPassword:"carol-new-password",confirmPassword:"carol-new-password"})).status,200)
+    assert.equal((await carol.get("/account")).status,200)
+
+    assert.equal((await cs.post(page+"/active",{active:"0"})).status,303)
+    assert.equal((await carol.get("/account")).location,"/account/login?next=%2Faccount")
+    assert.equal((await cs.post(page+"/active",{active:"1"})).status,303)
+
+    const actions=store.listAudit().map(a=>a.action)
+    for(const a of ["Customer record opened","Customer password reset","Customer account deactivated","Customer account reactivated"]) assert.ok(actions.includes(a),a)
+    assert.ok(!JSON.stringify(store.listAudit()).includes(temp))
+  } finally { server.close() }
+})

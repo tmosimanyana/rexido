@@ -292,3 +292,6 @@ h2.h3 { font-size: 1.125rem; }
 .report-grid caption { font-weight: 700; }
 .report-range { margin: .75rem 0; }
 .report-range input { max-width: 11rem; }
+.detail-list { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 0; }
+.detail-list dt { font-weight: 700; }
+.detail-list dd { margin: 0; }

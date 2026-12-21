@@ -27,8 +27,13 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
       created_at TEXT NOT NULL
     );
   `)
+  // Columns added after the first release.
+  const customerColumns = new Set(db.prepare("PRAGMA table_info(customers)").all().map(c => c.name))
+  for (const [name, type] of [["must_change_password", "INTEGER NOT NULL DEFAULT 0"], ["active", "INTEGER NOT NULL DEFAULT 1"]])
+    if (!customerColumns.has(name)) db.exec(`ALTER TABLE customers ADD COLUMN ${name} ${type}`)
+
   const profile = b => ({ fullName: field(b.fullName, "Full name", 100), phone: phone(b.phone, "Phone number") })
-  const publicCustomer = c => c && { id: c.id, email: c.email, full_name: c.full_name, phone: c.phone, created_at: c.created_at }
+  const publicCustomer = c => c && { id: c.id, email: c.email, full_name: c.full_name, phone: c.phone, created_at: c.created_at, must_change_password: !!c.must_change_password }
 
   function registerCustomer(b) {
     const e = email(b.email).toLowerCase(), p = profile(b)
@@ -44,7 +49,7 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
   function verifyCustomerLogin(emailAddress, password) {
     const c = get("SELECT * FROM customers WHERE email=?", String(emailAddress ?? "").trim().toLowerCase())
     const ok = verifyPassword(String(password ?? ""), c ? c.password_hash : DUMMY_HASH)
-    if (!c || !ok) return null
+    if (!c || !ok || !c.active) return null
     run("UPDATE customers SET last_login_at=? WHERE id=?", stamp(), c.id)
     return publicCustomer(c)
   }
@@ -59,7 +64,7 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
     checkNewPassword(next)
     if (next !== confirm) throw new Error("The new passwords do not match.")
     if (next === current) throw new Error("Choose a new password that is different from the current one.")
-    run("UPDATE customers SET password_hash=? WHERE id=?", hashPassword(next), c.id)
+    run("UPDATE customers SET password_hash=?,must_change_password=0 WHERE id=?", hashPassword(next), c.id)
     run("DELETE FROM customer_sessions WHERE customer_id=?", c.id)
   }
 
@@ -71,7 +76,7 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
   }
   function customerSession(token) {
     if (!/^[a-f0-9]{64}$/.test(token || "")) return null
-    return publicCustomer(get("SELECT c.* FROM customer_sessions s JOIN customers c ON c.id=s.customer_id WHERE s.token_hash=? AND s.expires>?", hashToken(token), Date.now()))
+    return publicCustomer(get("SELECT c.* FROM customer_sessions s JOIN customers c ON c.id=s.customer_id WHERE s.token_hash=? AND s.expires>? AND c.active=1", hashToken(token), Date.now())) || null
   }
   function revokeCustomerSession(token) { if (token) run("DELETE FROM customer_sessions WHERE token_hash=?", hashToken(token)) }
 
@@ -105,7 +110,74 @@ function attachCustomers(db, { run, get, all, tx, stamp }) {
   }
   const customerParcel = (customerId, code) => get("SELECT * FROM parcels WHERE customer_id=? AND code=?", Number(customerId), String(code || "").trim().toUpperCase()) || null
 
-  return { registerCustomer, verifyCustomerLogin, updateCustomerProfile, changeCustomerPassword, createCustomerSession, customerSession, revokeCustomerSession, listAddresses, getAddress, addAddress, deleteAddress, customerParcels, customerParcel }
+  /* Customer Service tools. Staff never see password hashes or session data. */
+  const STAFF_SELECT = `SELECT c.id,c.email,c.full_name,c.phone,c.created_at,c.last_login_at,c.active,c.must_change_password,
+      (SELECT COUNT(*) FROM parcels p WHERE p.customer_id=c.id) AS parcels FROM customers c`
+  // Finds customers by name, email, phone number or a tracking number. Returns matches and,
+  // for a tracking number of a guest booking, that booking.
+  function searchCustomers(query) {
+    const q = String(query ?? "").trim().slice(0, 100)
+    if (q.length < 2) return { customers: [], guestParcel: null }
+    const code = q.toUpperCase()
+    if (/^RX-[A-F0-9]{18}$/.test(code)) {
+      const p = get("SELECT id,code,customer_id,sender_name,sender_email,status,created_at FROM parcels WHERE code=?", code)
+      if (!p) return { customers: [], guestParcel: null }
+      return p.customer_id ? { customers: all(STAFF_SELECT + " WHERE c.id=?", p.customer_id), guestParcel: null } : { customers: [], guestParcel: p }
+    }
+    const like = "%" + q.toLowerCase().replace(/[\\%_]/g, m => "\\" + m) + "%"
+    const digits = q.replace(/\D/g, "")
+    // Phone numbers are matched on their last 8 digits, so "+267 71 234 567" finds "71234567".
+    const phoneLike = digits.length >= 4 ? "%" + digits.slice(-8) + "%" : null
+    return {
+      customers: all(STAFF_SELECT + ` WHERE lower(c.email) LIKE ? ESCAPE '\\' OR lower(c.full_name) LIKE ? ESCAPE '\\'
+        OR (? IS NOT NULL AND replace(replace(replace(replace(c.phone,' ',''),'+',''),'-',''),'(','') LIKE ?) ORDER BY c.full_name LIMIT 50`, like, like, phoneLike, phoneLike),
+      guestParcel: null
+    }
+  }
+  const getCustomerForStaff = id => get(STAFF_SELECT + " WHERE c.id=?", Number(id)) || null
+  // Guest bookings made with this customer's email address that are not linked to any account.
+  const unlinkedBookings = customer => all("SELECT id,code,sender_name,status,amount_cents,created_at FROM parcels WHERE customer_id IS NULL AND lower(sender_email)=? ORDER BY id DESC LIMIT 100", customer.email.toLowerCase())
+  function requireCustomer(id) { const c = getCustomerForStaff(id); if (!c) throw new Error("Customer not found."); return c }
+
+  // Sets a temporary password the customer must change, and signs them out everywhere.
+  function resetCustomerPassword(id, temporary) {
+    const c = requireCustomer(id)
+    run("UPDATE customers SET password_hash=?,must_change_password=1 WHERE id=?", hashPassword(temporary), c.id)
+    run("DELETE FROM customer_sessions WHERE customer_id=?", c.id)
+    return c
+  }
+  function setCustomerActive(id, active) {
+    const c = requireCustomer(id)
+    run("UPDATE customers SET active=? WHERE id=?", active ? 1 : 0, c.id)
+    if (!active) run("DELETE FROM customer_sessions WHERE customer_id=?", c.id)
+    return c
+  }
+  // Changes the sign-in email (after staff have checked who they are speaking to). Signs them out everywhere.
+  function changeCustomerEmail(id, newEmail) {
+    const e = email(newEmail).toLowerCase()
+    return tx(() => {
+      const c = requireCustomer(id)
+      if (e === c.email) throw new Error("That is already the customer's email address.")
+      if (get("SELECT 1 FROM customers WHERE email=? AND id<>?", e, c.id)) throw new Error("Another account already uses this email address.")
+      run("UPDATE customers SET email=? WHERE id=?", e, c.id)
+      run("DELETE FROM customer_sessions WHERE customer_id=?", c.id)
+      return { before: c.email, after: e }
+    })
+  }
+  // Links a guest booking to the account. Only bookings made with the account's email address qualify.
+  function linkBooking(id, code) {
+    return tx(() => {
+      const c = requireCustomer(id)
+      const p = get("SELECT id,code,customer_id,sender_email FROM parcels WHERE code=?", String(code ?? "").trim().toUpperCase())
+      if (!p) throw new Error("Booking not found.")
+      if (p.customer_id) throw new Error("This booking is already linked to an account.")
+      if (String(p.sender_email).toLowerCase() !== c.email.toLowerCase()) throw new Error("Only bookings made with the customer's account email address can be linked.")
+      run("UPDATE parcels SET customer_id=? WHERE id=?", c.id, p.id)
+      return { customer: c, code: p.code }
+    })
+  }
+
+  return { searchCustomers, getCustomerForStaff, unlinkedBookings, resetCustomerPassword, setCustomerActive, changeCustomerEmail, linkBooking, registerCustomer, verifyCustomerLogin, updateCustomerProfile, changeCustomerPassword, createCustomerSession, customerSession, revokeCustomerSession, listAddresses, getAddress, addAddress, deleteAddress, customerParcels, customerParcel }
 }
 
 module.exports = { attachCustomers }

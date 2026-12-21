@@ -98,7 +98,13 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - Signed in, the booking form is pre-filled with their details, and they can tick boxes to save the collection and delivery addresses. "My shipments" (/account) lists their parcels with status, price, tracking, payment, the full invoice and receipt, and "Book again". Saved addresses (/account/addresses) have "Send from here" and "Send to here" links that pre-fill the booking form. Settings change name, phone and password; changing the password signs out other devices.
 - Only bookings made while signed in are linked to an account. Earlier bookings are never matched by email address, because without email verification anyone could register someone else's address and see their parcels.
 - Customers can open only their own invoices, receipts, addresses and previous bookings; anything else shows "not found".
-- Not built yet, because they need an email service: email verification, password reset by email and changing the email address. The sign-in page asks customers to contact Rexido if they forget their password. Corporate accounts (business rates, several users, monthly statements) are also not built yet.
+- Customer Service tools (/staff/customers): staff search by name, email, phone number (any format) or tracking number, and open the customer's account with their shipments, invoices and proof of delivery. Customer Service and Operations Managers can also do the following. Each action except deactivating needs a ticked "I have checked I am speaking to the account holder" box:
+  - reset a forgotten password: a temporary password is shown once, the customer is signed out everywhere, and they must choose their own password before using their account
+  - change the email address they sign in with
+  - link earlier guest bookings, but only ones made with the account's own email address
+  - deactivate or reactivate the account (bookings and tracking are not affected)
+- Directors and Branch Managers can look customers up but not change anything. Opening a customer record and every change is written to the audit log; temporary passwords are not.
+- Not built yet, because they need an email service: email verification and password reset by email. The sign-in page asks customers to contact Rexido if they forget their password. Corporate accounts (business rates, several users, monthly statements) are also not built yet.
 
 ## 8. Fleet records
 

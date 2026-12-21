@@ -1,6 +1,7 @@
 <%- include("_nav", {heading:"Account settings"}) %>
 <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
 <% if(notice){ %><p class="success" role="status"><%= notice %></p><% } %>
+<% if(customer.must_change_password && !notice){ %><p class="notice" role="status"><strong>Choose a new password.</strong> You signed in with a temporary password from Rexido. Enter it as your current password below, then choose your own.</p><% } %>
 <% if(saved && !error){ %><p class="success" role="status">Your details have been saved.</p><% } %>
 <div class="two-column">
   <form method="post" action="/account/settings" class="panel stack-form" aria-labelledby="details-title">

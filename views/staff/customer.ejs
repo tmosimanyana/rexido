@@ -1,0 +1,88 @@
+<%- include("_bar", {heading:cust.full_name}) %>
+<p><a href="/staff/customers">← Find another customer</a></p>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% if(notice){ %>
+  <div class="success" role="status">
+    <p><strong><%= notice.text %></strong></p>
+    <p>Temporary password: <code class="temp-password"><%= notice.password %></code></p>
+    <p>Read it to the customer or send it to them privately. It is shown only once. They must choose their own password when they next sign in at /account/login with <strong><%= cust.email %></strong>.</p>
+  </div>
+<% } %>
+
+<section class="section" aria-labelledby="details-title">
+  <h2 id="details-title">Account</h2>
+  <dl class="detail-list">
+    <dt>Email (signs in with)</dt><dd><%= cust.email %></dd>
+    <dt>Phone</dt><dd><%= cust.phone %></dd>
+    <dt>Account</dt><dd><span class="status-tag <%= cust.active?"":"closed" %>"><%= cust.active?"Active":"Deactivated" %></span><% if(cust.must_change_password){ %> · temporary password not yet changed<% } %></dd>
+    <dt>Registered</dt><dd><%= date(cust.created_at) %></dd>
+    <dt>Last sign-in</dt><dd><%= cust.last_login_at?date(cust.last_login_at):"never" %></dd>
+    <dt>Saved addresses</dt><dd><%= addresses %></dd>
+  </dl>
+</section>
+
+<section class="section" aria-labelledby="shipments-title">
+  <h2 id="shipments-title">Shipments (<%= parcels.length %>)</h2>
+  <% if(!parcels.length){ %><p>No bookings are linked to this account.</p><% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Shipments linked to this account, newest first</caption>
+      <thead><tr><th scope="col">Tracking number</th><th scope="col">Booked</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">Price</th><th scope="col">Invoice</th></tr></thead>
+      <tbody><% for(const p of parcels){ %><tr>
+        <td class="tracking-code"><a href="/track?code=<%= p.code %>"><%= p.code %></a></td>
+        <td><%= date(p.created_at) %></td>
+        <td><%= p.recipient_name %></td>
+        <td><%= p.status %><% if(p.exception){ %><br><span class="status-tag closed"><%= issueLabels[p.exception] %></span><% } %><% if(p.has_delivery){ %><br><a href="/staff/parcel/<%= p.code %>/delivery">Proof of delivery</a><% } %></td>
+        <td><%= money(p.amount_cents) %></td>
+        <td><% if(p.invoice_number && can("invoices.view")){ %><a href="/staff/invoices/<%= p.invoice_number %>"><%= p.invoice_number %></a> (<%= p.invoice_status %>)<% }else{ %>–<% } %></td>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+</section>
+
+<% if(manage){ %>
+<section class="section" aria-labelledby="help-title">
+  <h2 id="help-title">Help this customer</h2>
+  <p class="hint">Only do these after checking you are speaking to the account holder. Every action is recorded in the audit log under your name.</p>
+  <div class="report-grid">
+    <form method="post" action="/staff/customers/<%= cust.id %>/reset" class="panel stack-form">
+      <h3>Forgotten password</h3>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <p>Creates a temporary password and signs the customer out everywhere. They must choose a new password when they sign in.</p>
+      <label class="check-label"><input type="checkbox" name="identityChecked" value="yes" required> I have checked I am speaking to the account holder</label>
+      <button type="submit" class="button primary">Reset password</button>
+    </form>
+    <form method="post" action="/staff/customers/<%= cust.id %>/email" class="panel stack-form">
+      <h3>Change email address</h3>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label for="new-email">New email address</label><input id="new-email" name="email" type="email" required maxlength="254" autocomplete="off">
+      <p class="hint">The customer will sign in with the new address. They are signed out everywhere.</p>
+      <label class="check-label"><input type="checkbox" name="identityChecked" value="yes" required> I have checked I am speaking to the account holder</label>
+      <button type="submit" class="button secondary">Change email</button>
+    </form>
+  </div>
+  <% if(unlinked.length){ %>
+  <h3>Earlier bookings with this email address</h3>
+  <p>These were booked without signing in, using <strong><%= cust.email %></strong>. Link one only if the customer confirms it is theirs, for example by telling you where it was sent.</p>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Guest bookings that can be linked</caption>
+      <thead><tr><th scope="col">Tracking number</th><th scope="col">Booked</th><th scope="col">Sender name</th><th scope="col">Status</th><th scope="col">Link</th></tr></thead>
+      <tbody><% for(const p of unlinked){ %><tr>
+        <td class="tracking-code"><%= p.code %></td><td><%= date(p.created_at) %></td><td><%= p.sender_name %></td><td><%= p.status %></td>
+        <td><form method="post" action="/staff/customers/<%= cust.id %>/link" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="code" value="<%= p.code %>">
+          <label class="check-label"><input type="checkbox" name="identityChecked" value="yes" required> Confirmed</label>
+          <button type="submit" class="button secondary small">Link to account</button></form></td>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+  <form method="post" action="/staff/customers/<%= cust.id %>/active" class="stack-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="active" value="<%= cust.active?"0":"1" %>">
+    <h3><%= cust.active?"Deactivate account":"Reactivate account" %></h3>
+    <p class="hint"><%= cust.active?"The customer will be signed out and cannot sign in. Their bookings, invoices and tracking are not affected.":"The customer will be able to sign in again." %></p>
+    <button type="submit" class="button secondary small"><%= cust.active?"Deactivate":"Reactivate" %></button>
+  </form>
+</section>
+<% } %>

@@ -1,0 +1,33 @@
+<%- include("_bar", {heading:"Customers"}) %>
+<section class="section" aria-labelledby="search-title">
+  <form method="get" action="/staff/customers" class="panel stack-form" role="search">
+    <h2 id="search-title">Find a customer</h2>
+    <label for="q">Name, email address, phone number or tracking number</label>
+    <input id="q" name="q" required minlength="2" maxlength="100" value="<%= q %>" autocomplete="off" spellcheck="false">
+    <button type="submit" class="button primary">Search</button>
+  </form>
+  <p class="hint">Before giving out any account details or making changes, check you are speaking to the account holder, for example by asking for their phone number and a recent tracking number.</p>
+</section>
+
+<% if(results){ %>
+<section class="section" aria-labelledby="results-title">
+  <h2 id="results-title">Results</h2>
+  <% if(results.guestParcel){ const g=results.guestParcel %>
+    <p class="notice"><span class="tracking-code"><%= g.code %></span> is a guest booking by <strong><%= g.sender_name %></strong> (<%= g.status %>, booked <%= date(g.created_at) %>). It is not linked to an account. If the customer has an account with the email address used for this booking, open their account to link it.</p>
+  <% }else if(!results.customers.length){ %>
+    <p>No customer accounts match “<%= q %>”. Customers who booked without an account can be found by tracking number on the <a href="/staff">dashboard</a>.</p>
+  <% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Matching customer accounts</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Shipments</th><th scope="col">Account</th></tr></thead>
+      <tbody><% for(const c of results.customers){ %><tr>
+        <td><a href="/staff/customers/<%= c.id %>"><%= c.full_name %></a></td><td><%= c.email %></td><td><%= c.phone %></td><td><%= c.parcels %></td>
+        <td><span class="status-tag <%= c.active?"":"closed" %>"><%= c.active?"Active":"Deactivated" %></span></td>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% if(results.customers.length===50){ %><p class="hint">Showing the first 50 matches. Search for something more specific.</p><% } %>
+  <% } %>
+</section>
+<% } %>

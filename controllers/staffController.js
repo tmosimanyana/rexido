@@ -100,6 +100,24 @@ function makeStaff(store,config) {
     try { fn(v); return res.redirect(303,"/staff/fleet/"+v.id) }
     catch(e) { return e.status===403 ? forbidden(res) : vehiclePage(req,res,store.getVehicle(v.id),{error:e.message,form:req.body,status:400}) }
   }
+  // Customer Service: find a customer, see their account and shipments, and help them get back in.
+  const customerLabel=c=>"Customer #"+c.id+" ("+c.email+")"
+  function customerPage(req,res,c,{error=null,notice=null,status=200}={}) {
+    const manage=req.staff.perms.has("customers.manage")
+    res.status(status).render("staff/customer",{title:"Customer "+c.full_name,cust:store.getCustomerForStaff(c.id),
+      parcels:store.customerParcels(c.id),addresses:store.listAddresses(c.id).length,
+      unlinked:manage?store.unlinkedBookings(c):[],manage,error,notice})
+  }
+  // Actions that give someone access to the account (password, email, linking) need the identity check ticked.
+  function customerAction(req,res,next,fn,{identity=true}={}) {
+    const c=store.getCustomerForStaff(req.params.id)
+    if(!c) return next()
+    try {
+      if(identity && req.body.identityChecked!=="yes") throw new Error("Confirm that you have checked you are speaking to the account holder.")
+      const notice=fn(c)
+      return notice?customerPage(req,res,c,{notice}):res.redirect(303,"/staff/customers/"+c.id)
+    } catch(e) { return customerPage(req,res,c,{error:e.message,status:400}) }
+  }
   const targetUser=req=>{const u=store.getUser(req.params.id);if(!u)throw new Error("Staff member not found.");return u}
 
   return {
@@ -221,6 +239,35 @@ function makeStaff(store,config) {
       if(!receipt) return next()
       res.render("staff/receipt",{title:"Receipt "+receipt.number,receipt})
     },
+    customers(req,res){
+      const q=typeof req.query.q==="string"?req.query.q.trim().slice(0,100):""
+      res.render("staff/customers",{title:"Customers",q,results:q?store.searchCustomers(q):null})
+    },
+    customer(req,res,next){
+      const c=store.getCustomerForStaff(req.params.id)
+      if(!c) return next()
+      log(req,"Customer record opened",customerLabel(c))
+      customerPage(req,res,c)
+    },
+    resetCustomerPassword(req,res,next){customerAction(req,res,next,c=>{
+      const password=temporaryPassword()
+      store.resetCustomerPassword(c.id,password)
+      log(req,"Customer password reset",customerLabel(c))
+      return {password,text:"Temporary password set for "+c.full_name+". They have been signed out everywhere."}
+    })},
+    changeCustomerEmail(req,res,next){customerAction(req,res,next,c=>{
+      const {before,after}=store.changeCustomerEmail(c.id,str(req.body.email))
+      log(req,"Customer email changed","Customer #"+c.id,before+" → "+after)
+    })},
+    setCustomerActive(req,res,next){customerAction(req,res,next,c=>{
+      const active=req.body.active==="1"
+      store.setCustomerActive(c.id,active)
+      log(req,active?"Customer account reactivated":"Customer account deactivated",customerLabel(c))
+    },{identity:false})},
+    linkCustomerBooking(req,res,next){customerAction(req,res,next,c=>{
+      const {code}=store.linkBooking(c.id,str(req.body.code))
+      log(req,"Booking linked to customer",code,customerLabel(c))
+    })},
     reports(req,res){
       const today=botswanaDate(), range=parseRange(req.query,today)
       res.status(range.error?400:200).render("staff/reports",{title:"Reports",range,presets:presets(today),today,report:store.report(range)})

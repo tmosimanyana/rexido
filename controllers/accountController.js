@@ -19,6 +19,8 @@ function makeAccount(store,config) {
   function ensureCustomer(req,res,next) {
     res.set("Cache-Control","no-store")
     if(!req.customer) return res.redirect(303,"/account/login?next="+encodeURIComponent(req.originalUrl))
+    // After Customer Service resets a password, the temporary one must be replaced first.
+    if(req.customer.must_change_password && !["/settings","/password"].includes(req.path)) return res.redirect(303,"/account/settings")
     next()
   }
   const noStore=res=>res.set("Cache-Control","no-store")
