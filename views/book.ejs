@@ -1,0 +1,22 @@
+<div class="page-intro"><p class="eyebrow">SEND A PARCEL</p><h1>Create your parcel booking</h1><p>Tell us where the parcel should be collected and delivered. You will receive a unique tracking number immediately. Staff will confirm the delivery zone and price before payment.</p></div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<form action="/book" method="post" class="panel booking-form">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <fieldset><legend>Sender</legend><div class="form-grid">
+    <div><label for="senderName">Full name</label><input id="senderName" name="senderName" value="<%= values.senderName || '' %>" required maxlength="100" autocomplete="name"></div>
+    <div><label for="email">Email</label><input id="email" name="email" type="email" value="<%= values.email || '' %>" required maxlength="254" autocomplete="email"></div>
+    <div><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" value="<%= values.phone || '' %>" required maxlength="30" autocomplete="tel"></div>
+    <div><label for="pickup">Collection address</label><textarea id="pickup" name="pickup" required maxlength="300" rows="3"><%= values.pickup || '' %></textarea></div>
+  </div></fieldset>
+  <fieldset><legend>Recipient</legend><div class="form-grid">
+    <div><label for="recipientName">Recipient full name</label><input id="recipientName" name="recipientName" value="<%= values.recipientName || '' %>" required maxlength="100"></div>
+    <div><label for="recipientPhone">Recipient phone number</label><input id="recipientPhone" name="recipientPhone" type="tel" value="<%= values.recipientPhone || '' %>" required maxlength="30"></div>
+    <div class="full"><label for="destination">Delivery address</label><textarea id="destination" name="destination" required maxlength="300" rows="3"><%= values.destination || '' %></textarea></div>
+  </div></fieldset>
+  <fieldset><legend>Parcel details</legend><div class="form-grid">
+    <div><label for="weight">Weight (kg)</label><input id="weight" name="weight" type="number" min="0.001" max="30" step="0.001" required value="<%= values.weight || '' %>"></div>
+    <div><label for="zone">Estimated delivery zone</label><select id="zone" name="zone" required><% for(let i=1;i<=3;i++){ %><option value="<%= i %>" <%= String(values.zone)===String(i)?"selected":"" %>>Zone <%= i %></option><% } %></select></div>
+  </div><p class="hint">For parcels over 30 kg, <a href="/special-quote">request a special quotation</a>.</p></fieldset>
+  <p class="privacy-note">Contact and address details are used to arrange delivery and are not shown on the public tracking page. You are not charged when submitting this request.</p>
+  <button class="button primary" type="submit">Create booking</button>
+</form>

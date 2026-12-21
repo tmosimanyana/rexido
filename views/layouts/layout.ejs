@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<%- include("../partials/head") %>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div id="wrapper">
+    <%- include("../partials/header") %>
+    <%- include("../partials/navigation") %>
+    <main id="main-content" tabindex="-1"><%- body %></main>
+    <%- include("../partials/footer") %>
+  </div>
+</body>
+</html>

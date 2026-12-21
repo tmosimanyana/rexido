@@ -1,0 +1,158 @@
+const { DatabaseSync } = require("node:sqlite")
+const path = require("node:path")
+const fs = require("node:fs")
+const crypto = require("node:crypto")
+const { quote } = require("./rates")
+
+const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Collected", "In transit", "Out for delivery", "Delivered"]
+const stamp = () => new Date().toISOString()
+const code = () => "RX-" + crypto.randomBytes(9).toString("hex").toUpperCase()
+
+function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data/rexido.sqlite")) {
+  if (file !== ":memory:") fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true })
+  const db = new DatabaseSync(file)
+  db.exec(`
+    PRAGMA foreign_keys=ON;
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS parcels (
+      id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL,
+      sender_name TEXT NOT NULL, sender_email TEXT NOT NULL, sender_phone TEXT NOT NULL,
+      recipient_name TEXT NOT NULL, recipient_phone TEXT NOT NULL,
+      pickup TEXT NOT NULL, destination TEXT NOT NULL,
+      kg REAL NOT NULL, billable_kg REAL NOT NULL, zone INTEGER NOT NULL,
+      amount_cents INTEGER NOT NULL, status TEXT NOT NULL,
+      payment_state TEXT NOT NULL DEFAULT 'unpaid',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY, parcel_id INTEGER NOT NULL REFERENCES parcels(id),
+      label TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS payments (
+      id INTEGER PRIMARY KEY, parcel_id INTEGER NOT NULL REFERENCES parcels(id),
+      reference TEXT NOT NULL UNIQUE, amount_cents INTEGER NOT NULL,
+      method TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL,
+      verified_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS ads (
+      id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('promotion','sponsored')),
+      title TEXT NOT NULL, description TEXT NOT NULL, url TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inquiries (
+      id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
+      business TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL,
+      created_at TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS staff_sessions (
+      token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL
+    );
+  `)
+  const run = (sql, ...values) => db.prepare(sql).run(...values)
+  const get = (sql, ...values) => db.prepare(sql).get(...values)
+  const all = (sql, ...values) => db.prepare(sql).all(...values)
+  function tx(fn) {
+    db.exec("BEGIN IMMEDIATE")
+    try { const v = fn(); db.exec("COMMIT"); return v }
+    catch (e) { db.exec("ROLLBACK"); throw e }
+  }
+  function addEvent(id, label) { run("INSERT INTO events(parcel_id,label,created_at) VALUES(?,?,?)", id,label,stamp()) }
+  function findParcel(ref) {
+    if (!/^RX-[A-F0-9]{18}$/.test(String(ref || "").trim().toUpperCase())) return null
+    return get("SELECT * FROM parcels WHERE code=?", String(ref).trim().toUpperCase()) || null
+  }
+  function createParcel(b) {
+    return tx(() => {
+      const q = quote(b.weight,b.zone), ref = code()
+      const r = run(`INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,kg,billable_kg,zone,amount_cents,status,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ref,b.senderName,b.email,b.phone,b.recipientName,b.recipientPhone,b.pickup,b.destination,q.kg,q.billableKg,q.zone,q.cents,STAGES[0],stamp())
+      addEvent(Number(r.lastInsertRowid),STAGES[0])
+      return findParcel(ref)
+    })
+  }
+  function publicParcel(ref) {
+    const p = findParcel(ref)
+    if (!p) return null
+    // Public result intentionally excludes customer names, addresses and contact details.
+    const { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at } = p
+    return { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at,
+      events: all("SELECT label,created_at FROM events WHERE parcel_id=? ORDER BY id DESC", p.id) }
+  }
+  function confirmQuote(ref, zone) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p || p.status !== STAGES[0] || p.payment_state !== "unpaid") throw new Error("This booking cannot be confirmed.")
+      const q = quote(p.kg, zone)
+      run("UPDATE parcels SET zone=?,billable_kg=?,amount_cents=?,status=? WHERE id=?",q.zone,q.billableKg,q.cents,STAGES[1],p.id)
+      addEvent(p.id,"Delivery quote confirmed")
+    })
+  }
+  function submitPayment(ref, reference, mode) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p || p.status !== STAGES[1] || !["unpaid","rejected"].includes(p.payment_state)) throw new Error("Payment is not available for this booking.")
+      const demo = mode === "demo"
+      if (!demo && mode !== "manual") throw new Error("Payments are disabled.")
+      const paymentRef = demo ? "DEMO-" + crypto.randomBytes(10).toString("hex").toUpperCase() : String(reference || "").trim().toUpperCase()
+      if (!demo && !/^[A-Z0-9-]{4,80}$/.test(paymentRef)) throw new Error("Enter the transaction reference shown by Orange Money.")
+      if (get("SELECT id FROM payments WHERE reference=?",paymentRef)) throw new Error("That reference has already been submitted.")
+      const state = demo ? "test_paid" : "submitted"
+      run("INSERT INTO payments(parcel_id,reference,amount_cents,method,state,created_at,verified_at) VALUES(?,?,?,?,?,?,?)",
+        p.id,paymentRef,p.amount_cents,demo ? "Orange Money test" : "Orange Money DuelaEasy",state,stamp(),demo ? stamp() : null)
+      run("UPDATE parcels SET payment_state=?,status=? WHERE id=?", state,demo ? STAGES[2] : STAGES[1],p.id)
+      addEvent(p.id,demo ? "Test payment completed (no funds transferred)" : "Payment reference submitted for verification")
+      return state
+    })
+  }
+  function verifyPayment(ref, approved) {
+    return tx(() => {
+      const p = findParcel(ref)
+      if (!p || p.payment_state !== "submitted" || p.status !== STAGES[1]) throw new Error("No pending payment to review.")
+      const payment = get("SELECT * FROM payments WHERE parcel_id=? AND state='submitted' ORDER BY id DESC LIMIT 1",p.id)
+      if (!payment || payment.amount_cents !== p.amount_cents) throw new Error("Payment record does not match quote.")
+      const state = approved ? "verified" : "rejected"
+      run("UPDATE payments SET state=?,verified_at=? WHERE id=?",state,stamp(),payment.id)
+      run("UPDATE parcels SET payment_state=?,status=? WHERE id=?",state,approved ? STAGES[2] : STAGES[1],p.id)
+      addEvent(p.id,approved ? "Orange Money payment verified" : "Payment reference rejected; submit the correct reference")
+    })
+  }
+  function nextStage(p) {
+    if (!p || STAGES.indexOf(p.status)<2 || p.status === STAGES.at(-1)) return null
+    return STAGES[STAGES.indexOf(p.status)+1]
+  }
+  function progress(ref, mode) {
+    return tx(() => {
+      const p = findParcel(ref)
+      const next = nextStage(p)
+      if (!next || (p.payment_state !== "verified" && !(mode === "demo" && p.payment_state === "test_paid"))) throw new Error("Confirm the payment before progressing this parcel.")
+      run("UPDATE parcels SET status=? WHERE id=?",next,p.id)
+      addEvent(p.id,next)
+    })
+  }
+  function listParcels() {
+    return all("SELECT * FROM parcels ORDER BY id DESC LIMIT 150").map(p => ({...p,next:nextStage(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
+  }
+  function activeAds() { return all("SELECT id,kind,title,description,url FROM ads WHERE active=1 ORDER BY id DESC LIMIT 12") }
+  function listAds() { return all("SELECT * FROM ads ORDER BY id DESC LIMIT 100") }
+  function createAd({kind,title,description,url}) {
+    if (!["promotion","sponsored"].includes(kind)) throw new Error("Select a valid advertisement type.")
+    if (url && !/^https:\/\/[^\s]+$/i.test(url)) throw new Error("Use an HTTPS website address, or leave it blank.")
+    if (url) { const parsed=new URL(url); if (parsed.username || parsed.password || parsed.protocol!=="https:") throw new Error("Invalid ad link.") }
+    run("INSERT INTO ads(kind,title,description,url,active,created_at) VALUES(?,?,?,?,1,?)",kind,title,description,url,stamp())
+  }
+  function toggleAd(id) { run("UPDATE ads SET active=1-active WHERE id=?",Number(id)) }
+  function createInquiry(b) { run("INSERT INTO inquiries(kind,name,business,email,message,created_at) VALUES(?,?,?,?,?,?)",b.kind,b.name,b.business,b.email,b.message,stamp()) }
+  function listInquiries() { return all("SELECT * FROM inquiries ORDER BY id DESC LIMIT 150") }
+  function resolveInquiry(id) { run("UPDATE inquiries SET resolved=1 WHERE id=?",Number(id)) }
+  function hash(t) { return crypto.createHash("sha256").update(t).digest("hex") }
+  function createSession() {
+    const token=crypto.randomBytes(32).toString("hex")
+    run("DELETE FROM staff_sessions WHERE expires<?",Date.now())
+    run("INSERT INTO staff_sessions(token_hash,expires) VALUES(?,?)",hash(token),Date.now()+8*60*60*1000)
+    return token
+  }
+  function validSession(t) { return /^[a-f0-9]{64}$/.test(t||"") && !!get("SELECT 1 FROM staff_sessions WHERE token_hash=? AND expires>?",hash(t),Date.now()) }
+  function revokeSession(t) { if(t) run("DELETE FROM staff_sessions WHERE token_hash=?",hash(t)) }
+  return {db,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry,createSession,validSession,revokeSession}
+}
+module.exports = { createStore, STAGES }

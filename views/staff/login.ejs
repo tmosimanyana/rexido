@@ -1,0 +1,8 @@
+<div class="page-intro"><h1>Staff sign in</h1><p>For authorised Rexido staff only.</p></div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% if(!enabled){ %><p class="notice">Staff sign-in is not configured. Set a staff password in the server environment before use.</p><% } %>
+<form action="/staff/login" method="post" class="panel stack-form narrow">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label for="password">Staff password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="300" <%= enabled?"":"disabled" %>>
+  <button class="button primary" type="submit" <%= enabled?"":"disabled" %>>Sign in</button>
+</form>

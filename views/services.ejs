@@ -1,0 +1,35 @@
+<div class="page-intro"><p class="eyebrow">SERVICES &amp; RATES</p><h1>Calculate your delivery price</h1><p>All rates are in Botswana pula. Standard parcels are billed in 0.5 kg increments, up to 30 kg.</p></div>
+<div class="two-column">
+  <section class="panel" aria-labelledby="calculator-title">
+    <h2 id="calculator-title">Parcel calculator</h2>
+    <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+    <form method="get" action="/services" class="stack-form">
+      <label for="weight">Actual parcel weight (kg)</label>
+      <input id="weight" name="weight" type="number" min="0.001" max="30" step="0.001" required value="<%= values.weight %>" placeholder="e.g. 2.3">
+      <label for="zone">Delivery zone</label>
+      <select id="zone" name="zone" required>
+        <% for(let i=1;i<=3;i++){ %><option value="<%= i %>" <%= String(values.zone)===String(i) ? "selected":"" %>>Zone <%= i %></option><% } %>
+      </select>
+      <p class="hint">Choose the estimated zone. Rexido staff will confirm the applicable zone from your collection and delivery addresses before payment.</p>
+      <button class="button primary" type="submit">Calculate price</button>
+    </form>
+  </section>
+  <section class="panel quote-output" aria-labelledby="estimate-title">
+    <h2 id="estimate-title">Your estimate</h2>
+    <% if(result){ %>
+      <p class="price"><%= money(result.cents) %></p>
+      <dl class="key-values"><div><dt>Actual weight</dt><dd><%= result.kg %> kg</dd></div><div><dt>Billable weight</dt><dd><%= result.billableKg %> kg</dd></div><div><dt>Delivery zone</dt><dd>Zone <%= result.zone %></dd></div></dl>
+      <a class="button primary" href="/book?weight=<%= encodeURIComponent(result.kg) %>&amp;zone=<%= result.zone %>">Book this parcel</a>
+      <p class="hint">Estimate only until your delivery zone is confirmed.</p>
+    <% }else{ %><p>Enter your parcel weight and a zone to see the price from the Rexido rate card.</p><p class="price">From P63.00</p><% } %>
+  </section>
+</div>
+<section class="section" aria-labelledby="rate-title">
+  <h2 id="rate-title">Published domestic rates</h2>
+  <details class="rate-details"><summary>View the complete rate table (0.5–30 kg)</summary>
+    <table class="rate-table"><caption>Standard parcel delivery rates in BWP</caption><thead><tr><th scope="col">Weight (kg)</th><th scope="col">Zone 1</th><th scope="col">Zone 2</th><th scope="col">Zone 3</th></tr></thead>
+      <tbody><% for(const row of rows){ %><tr><th scope="row"><%= row.weightKg.toFixed(1) %></th><% for(const c of row.cents){ %><td><%= money(c) %></td><% } %></tr><% } %></tbody>
+    </table>
+  </details>
+</section>
+<section class="section soft-panel"><h2>Need a special quotation?</h2><p>Corporate contracts, bulk delivery, regular business collections, oversized parcels, special handling, and parcels exceeding 30 kg are quoted separately.</p><a class="button secondary" href="/special-quote">Request a special quote</a></section>

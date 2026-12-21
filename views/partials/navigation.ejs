@@ -1,0 +1,7 @@
+<nav aria-label="Main navigation">
+  <ul>
+    <% for(const item of [["/","Home"],["/services","Services & rates"],["/book","Send a parcel"],["/track","Track parcel"],["/advertise","Advertise"],["/about","About us"]]) { %>
+      <li><a href="<%= item[0] %>" <% if(path === item[0]) { %>aria-current="page"<% } %>><%= item[1] %></a></li>
+    <% } %>
+  </ul>
+</nav>

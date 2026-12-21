@@ -1,0 +1,15 @@
+{
+  "name": "rexido-couriers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rexido Couriers parcel booking, tracking, advertising and Orange Money payment workflow",
+  "main": "server.js",
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {"start": "node server.js", "dev": "node --watch server.js", "test": "node --test"},
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "ejs": "^3.1.10",
+    "express": "^4.22.1",
+    "express-ejs-layouts": "^2.5.1"
+  }
+}

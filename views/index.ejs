@@ -1,0 +1,55 @@
+<section class="home-hero" aria-labelledby="home-title">
+  <div class="hero-copy">
+    <p class="eyebrow">DOMESTIC COURIER SERVICE · BOTSWANA</p>
+    <h1 id="home-title">Your parcel.<br>Our priority.</h1>
+    <p class="hero-description">Delivered with care. Affordable, reliable and efficient parcel delivery for individuals and businesses.</p>
+    <div class="hero-actions">
+      <a class="button primary" href="/book">Send a parcel</a>
+      <a class="button secondary" href="/services">Calculate my price</a>
+    </div>
+    <div class="hero-facts">
+      <div><strong>From P63</strong><span>Standard parcel rates</span></div>
+      <div><strong>Up to 30 kg</strong><span>Standard parcel weight</span></div>
+    </div>
+  </div>
+  <div class="hero-image-wrap"><img class="hero-image" src="/images/courier-hero.webp" alt="Courier holding a parcel beside a delivery van"></div>
+</section>
+
+<section class="tracking-bar" aria-labelledby="quick-track-title">
+  <div><h2 id="quick-track-title">Track your parcel</h2><p>Enter your Rexido tracking number to see its latest status.</p></div>
+  <form method="get" action="/track" class="quick-track">
+    <label class="visually-hidden" for="quick-code">Tracking number</label>
+    <input id="quick-code" name="code" placeholder="RX-…" required autocomplete="off" maxlength="21">
+    <button type="submit" class="button primary">Track parcel</button>
+  </form>
+</section>
+
+<div class="home-sections">
+  <section class="section" aria-labelledby="services-title">
+    <div class="section-heading"><h2 id="services-title">Delivery for every need</h2><a href="/services">View all rates</a></div>
+    <div class="service-grid">
+      <article class="service-card"><h3>Domestic parcels</h3><p>Standard delivery, charged in 0.5 kg increments up to 30 kg.</p><a href="/services">Calculate a rate</a></article>
+      <article class="service-card"><h3>Business deliveries</h3><p>Regular collections, corporate contracts and bulk parcel quotations.</p><a href="/special-quote">Request a quote</a></article>
+      <article class="service-card"><h3>Special handling</h3><p>Oversized items and parcels over 30 kg are individually quoted.</p><a href="/special-quote">Ask about handling</a></article>
+    </div>
+  </section>
+  <section class="section payment-feature" aria-labelledby="payment-feature-title">
+    <div class="orange-mark" aria-hidden="true">OM</div>
+    <div><h2 id="payment-feature-title">Orange Money</h2><p>After your quote is confirmed, open your parcel's tracking page to see the payment options. Never share your wallet PIN with Rexido.</p><a href="/track">Find your payment</a></div>
+  </section>
+</div>
+
+<section class="section advertising-section" aria-labelledby="advertising-title">
+  <div class="section-heading"><h2 id="advertising-title">Offers and advertising</h2><a href="/advertise">Advertise with us</a></div>
+  <div class="ad-grid">
+    <article class="ad-card promotion"><p class="ad-label">REXIDO PROMOTION</p><h3>Bulk and business deliveries</h3><p>Ask for a tailored quotation for regular collections and bulk parcels.</p><a href="/special-quote">Request business rates</a></article>
+    <% for(const ad of ads) { %>
+      <article class="ad-card <%= ad.kind %>">
+        <p class="ad-label"><%= ad.kind==="sponsored" ? "SPONSORED ADVERTISEMENT" : "REXIDO PROMOTION" %></p>
+        <h3><%= ad.title %></h3><p><%= ad.description %></p>
+        <% if(ad.url) { %><a href="<%= ad.url %>" rel="sponsored noopener">Visit website</a><% } %>
+      </article>
+    <% } %>
+    <article class="ad-card advertising-invite"><p class="ad-label">ADVERTISE WITH REXIDO</p><h3>Put your business in front of parcel customers.</h3><p>Submit an advertising enquiry. We will review your request before publishing.</p><a href="/advertise">Request an ad placement</a></article>
+  </div>
+</section>

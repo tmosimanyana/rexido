@@ -1,0 +1,52 @@
+const express=require("express")
+const expressLayouts=require("express-ejs-layouts")
+const path=require("node:path")
+const {createStore,STAGES}=require("./models/store")
+const {money}=require("./models/rates")
+const {headers,csrf}=require("./utilities/security")
+const {makePublic}=require("./controllers/publicController")
+const {makeStaff}=require("./controllers/staffController")
+const pageRoute=require("./routes/pageRoute")
+const staffRoute=require("./routes/staffRoute")
+
+function createApp(options={}) {
+  const production=options.production ?? process.env.NODE_ENV==="production"
+  const paymentMode=options.paymentMode||process.env.PAYMENT_MODE||(production?"disabled":"demo")
+  const merchantCode=options.merchantCode||process.env.ORANGE_MERCHANT_CODE||""
+  const adminPassword=options.adminPassword||process.env.ADMIN_PASSWORD||""
+  if(!["demo","manual","disabled"].includes(paymentMode)) throw new Error("Invalid PAYMENT_MODE")
+  if(production && paymentMode==="demo") throw new Error("Demo payments cannot run in production.")
+  if(paymentMode==="manual" && !/^[A-Za-z0-9-]{1,32}$/.test(merchantCode)) throw new Error("Set your official Orange Money merchant code before enabling manual payments.")
+  const config={production,paymentMode,merchantCode,adminPassword}
+  const store=options.store||createStore()
+  if(!production && adminPassword.length<12) console.log("Staff sign-in is disabled until ADMIN_PASSWORD is set to at least 12 characters in .env.")
+  const app=express()
+  app.disable("x-powered-by")
+  app.set("view engine","ejs")
+  app.set("views",path.join(__dirname,"views"))
+  app.set("layout","layouts/layout")
+  app.use(expressLayouts)
+  app.use(headers)
+  app.use(express.static(path.join(__dirname,"public"),{index:false}))
+  app.use(express.urlencoded({extended:false,limit:"15kb"}))
+  app.use((req,res,next)=>{
+    res.locals.money=money
+    res.locals.stages=STAGES
+    res.locals.path=req.path
+    res.locals.year=new Date().getFullYear()
+    res.locals.date=(iso)=>new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Gaborone"}).format(new Date(iso))
+    res.locals.paymentMode=paymentMode
+    next()
+  })
+  app.use(csrf(production))
+  app.use("/",pageRoute(makePublic(store,config)))
+  app.use("/staff",staffRoute(makeStaff(store,config)))
+  app.use((req,res)=>res.status(404).render("message",{title:"Not found",heading:"Page not found",message:"The page you requested could not be found.",link:"/",linkText:"Return home"}))
+  app.use((err,req,res,next)=>{
+    console.error("Request failed:",err.message)
+    if(res.headersSent)return next(err)
+    res.status(500).render("message",{title:"Something went wrong",heading:"Something went wrong",message:"Please try again later.",link:"/",linkText:"Return home"})
+  })
+  return {app,store}
+}
+module.exports={createApp}

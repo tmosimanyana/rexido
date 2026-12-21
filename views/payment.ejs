@@ -1,0 +1,20 @@
+<div class="page-intro"><p class="eyebrow">ORANGE MONEY</p><h1>Pay for your parcel</h1><p>Tracking number: <strong class="tracking-code"><%= parcel.code %></strong></p></div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<div class="two-column">
+<section class="panel"><h2>Payment summary</h2><p class="price"><%= money(parcel.amount_cents) %></p>
+  <dl class="key-values"><div><dt>Billable weight</dt><dd><%= parcel.billable_kg %> kg</dd></div><div><dt>Zone</dt><dd><%= parcel.zone %></dd></div><div><dt>Currency</dt><dd>BWP</dd></div></dl>
+  <a href="/track?code=<%= parcel.code %>">Return to tracking</a>
+</section>
+<section class="panel"><h2>Choose Orange Money</h2>
+  <% if(parcel.status!=="Awaiting payment" || !["unpaid","rejected"].includes(parcel.payment_state)){ %>
+    <p class="notice">Payment is not currently available for this parcel. Check the latest tracking and payment status.</p>
+  <% }else if(mode==="demo"){ %>
+    <div class="notice"><strong>Test mode — no real money.</strong> This simulates payment for development and does not contact Orange Money or debit an account.</div>
+    <form method="post" action="/payment/<%= parcel.code %>" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button orange" type="submit">Simulate Orange Money payment</button></form>
+  <% }else if(mode==="manual"){ %>
+    <p>Pay through your Orange Money wallet using the official DuelaEasy merchant payment menu.</p>
+    <dl class="key-values"><div><dt>Merchant code</dt><dd><%= merchantCode %></dd></div><div><dt>Exact amount</dt><dd><%= money(parcel.amount_cents) %></dd></div></dl>
+    <ol class="instructions"><li>Dial *145# on your Orange phone.</li><li>Select DuelaEasy, then Pay-A-Merchant.</li><li>Enter the merchant code and confirmed amount.</li><li>Confirm securely on your phone. Copy the transaction reference.</li></ol>
+    <form method="post" action="/payment/<%= parcel.code %>" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><label for="reference">Orange Money transaction reference</label><input id="reference" name="reference" required maxlength="80" autocomplete="off"><p class="hint">Staff will match the reference and exact amount in the merchant records. Never enter an OTP or PIN here.</p><button class="button orange" type="submit">Submit payment reference</button></form>
+  <% }else{ %><p class="notice">Online payment is temporarily unavailable. Check back after Rexido has activated its merchant account.</p><% } %>
+</section></div>

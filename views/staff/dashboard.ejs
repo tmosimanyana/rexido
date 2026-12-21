@@ -1,0 +1,45 @@
+<div class="page-intro dashboard-heading">
+ <div><p class="eyebrow">STAFF ONLY</p><h1>Operations dashboard</h1><p>Review quotes, verify Orange Money references, update parcels and manage advertisements.</p></div>
+ <form method="post" action="/staff/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button secondary" type="submit">Sign out</button></form>
+</div>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% if(mode==="demo"){ %><p class="notice"><strong>Test mode.</strong> Payment simulations do not transfer real funds.</p><% } %>
+<nav class="dashboard-nav" aria-label="Staff sections"><a href="#parcels">Parcels</a><a href="#ads">Advertisements</a><a href="#inquiries">Enquiries</a></nav>
+<section class="section" aria-labelledby="parcels"><h2 id="parcels">Parcel bookings (<%= parcels.length %>)</h2>
+ <% if(!parcels.length){ %><p>No bookings yet.</p><% } %>
+ <% for(const p of parcels){ %><article class="panel booking-card">
+    <div class="section-heading"><h3 class="tracking-code"><%= p.code %></h3><span class="status-tag"><%= p.status %></span></div>
+    <p><strong><%= money(p.amount_cents) %></strong> · Zone <%= p.zone %> · <%= p.kg %> kg (<%= p.billable_kg %> kg billed)</p>
+    <details><summary>Customer and delivery details</summary>
+      <dl class="key-values"><div><dt>Sender</dt><dd><%= p.sender_name %> · <%= p.sender_email %> · <%= p.sender_phone %></dd></div><div><dt>Collection</dt><dd><%= p.pickup %></dd></div><div><dt>Recipient</dt><dd><%= p.recipient_name %> · <%= p.recipient_phone %></dd></div><div><dt>Delivery</dt><dd><%= p.destination %></dd></div></dl>
+    </details>
+    <p>Payment status: <strong><%= p.payment_state.replaceAll("_"," ") %></strong></p>
+    <% if(p.status==="Booking received"){ %>
+      <form method="post" action="/staff/parcel/<%= p.code %>/confirm" class="inline-action"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div><label for="zone-<%= p.id %>">Confirmed zone</label><select id="zone-<%= p.id %>" name="zone"><% for(let i=1;i<=3;i++){ %><option value="<%= i %>" <%= p.zone===i?"selected":"" %>>Zone <%= i %></option><% } %></select></div>
+        <button type="submit" class="button primary">Confirm quote</button>
+      </form>
+    <% } %>
+    <% if(p.payment_state==="submitted" && p.latestPayment){ %>
+      <div class="notice">Reference: <strong><%= p.latestPayment.reference %></strong> · Expected amount: <strong><%= money(p.latestPayment.amount_cents) %></strong>. Verify the transaction in the official merchant portal before approval.</div>
+      <form method="post" action="/staff/parcel/<%= p.code %>/payment" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><label class="check-label"><input type="checkbox" name="checked" value="yes"> I personally confirmed the merchant, transaction reference and exact amount in Orange Money records.</label><div class="button-row"><button type="submit" name="decision" value="approve" class="button primary">Verify payment</button><button type="submit" name="decision" value="reject" class="button secondary">Reject reference</button></div></form>
+    <% } %>
+    <% if(p.next && (p.payment_state==="verified" || (mode==="demo" && p.payment_state==="test_paid"))){ %><form method="post" action="/staff/parcel/<%= p.code %>/progress"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button primary">Mark as <%= p.next %></button></form><% } %>
+    <a href="/track?code=<%= p.code %>">Public tracking page</a>
+ </article><% } %>
+</section>
+<section class="section" aria-labelledby="ads"><h2 id="ads">Advertisements</h2>
+ <div class="two-column">
+  <form method="post" action="/staff/ads" class="panel stack-form"><h3>Publish an advertisement</h3><input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label for="ad-kind">Advertisement type</label><select id="ad-kind" name="kind"><option value="promotion">Rexido promotion</option><option value="sponsored">Third-party sponsored advertisement</option></select>
+    <label for="ad-title">Title</label><input id="ad-title" name="title" required maxlength="90">
+    <label for="ad-description">Description</label><textarea id="ad-description" name="description" rows="3" required maxlength="260"></textarea>
+    <label for="ad-url">Website link (optional, HTTPS only)</label><input id="ad-url" type="url" name="url" placeholder="https://example.com" maxlength="400">
+    <button type="submit" class="button primary">Publish ad</button>
+  </form>
+  <div class="panel"><h3>Current advertisements</h3><% if(!ads.length){ %><p>No custom advertisements yet. The home page includes the standard Rexido promotion.</p><% } %>
+   <% for(const ad of ads){ %><article class="staff-ad"><p class="ad-label"><%= ad.kind %> · <%= ad.active?"Active":"Hidden" %></p><h4><%= ad.title %></h4><p><%= ad.description %></p><form method="post" action="/staff/ads/<%= ad.id %>/toggle"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button secondary small" type="submit"><%= ad.active?"Hide advertisement":"Show advertisement" %></button></form></article><% } %>
+  </div>
+ </div>
+</section>
+<section class="section" aria-labelledby="inquiries"><h2 id="inquiries">Customer and advertising enquiries</h2><% if(!inquiries.length){ %><p>No enquiries yet.</p><% } %><% for(const i of inquiries){ %><article class="panel booking-card"><p class="ad-label"><%= i.kind %> · <%= i.resolved?"Reviewed":"New" %></p><h3><%= i.name %><% if(i.business){ %> – <%= i.business %><% } %></h3><p><a href="mailto:<%= i.email %>"><%= i.email %></a></p><p><%= i.message %></p><p class="hint"><%= date(i.created_at) %></p><% if(!i.resolved){ %><form method="post" action="/staff/inquiries/<%= i.id %>/resolve"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Mark reviewed</button></form><% } %></article><% } %></section>

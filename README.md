@@ -1,0 +1,106 @@
+# Rexido Couriers (Pty) Ltd
+
+A mobile-first Express/EJS website for Rexido Couriers, based on the structure used in the CSE Motors assignment. It includes an actual parcel rate calculator, booking and tracking database, staff operations, sponsored advertisements and an Orange Money payment workflow.
+
+## 1. Run on Windows (VS Code)
+
+Extract the ZIP into a new project folder, separate from cse340. In the VS Code terminal (PowerShell):
+
+```powershell
+node --version
+npm install
+Copy-Item .env.example .env
+notepad .env
+```
+
+Use Node.js 24 (or a supported Node version 22.13+ with the built-in `node:sqlite` module). In your new `.env`, set a strong, unique staff password of at least 12 characters. Never commit the .env file or share that password.
+
+```text
+PORT=5500
+NODE_ENV=development
+ADMIN_PASSWORD=YOUR_OWN_STRONG_PASSWORD
+PAYMENT_MODE=demo
+ORANGE_MERCHANT_CODE=
+DB_PATH=./data/rexido.sqlite
+```
+
+If another assignment is running on port 5500, stop it first with Ctrl+C or set PORT=5501. Save the .env file, then run:
+
+```powershell
+npm start
+```
+
+Open http://localhost:5500 (or the port you selected). For automatic reload while editing, run `npm run dev` instead.
+
+Run automated tests with:
+```powershell
+npm test
+```
+
+## 2. Project structure
+
+- server.js: entry point and .env settings.
+- app.js: Express configuration, static public files, EJS layout, middleware and routing.
+- views/layouts/layout.ejs: single HTML5 document wrapper.
+- views/partials: head, header, navigation, and footer, just like the CSE Motors project.
+- views: home, services, booking, tracking, payment, about, enquiries, and staff views.
+- public/css/styles.css: all external CSS, default mobile styles with one larger-screen media query, plus media="screen" in the head link.
+- public/images/courier-hero.webp: illustrative AI-generated generic courier photograph. It is not a photograph of verified Rexido personnel or vehicles; replace it with approved company photography when available.
+- routes, controllers, models: separate request routes, application logic and data access.
+- data/rates.json: all 60 half-kilogram rows and three zone rates, transcribed from the provided Rexido Couriers domestic price list without changing values.
+- data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, staff sessions and enquiries. Keep it private and backed up.
+- utilities: input validation, CSRF protection and simple request limiting.
+- tests: end-to-end HTTP and model tests.
+
+The local database uses SQLite through Node so no separate PostgreSQL account is required. To deploy on multiple servers later, migrate to a managed database such as PostgreSQL with a persistent volume/backup plan. Do not publish the SQLite database or the original company documents.
+
+## 3. Customer workflow
+
+1. Open Services & rates. Choose a zone and weight to calculate the price in BWP. Weight is rounded upward to the next 0.5 kg bracket. Standard parcels must be greater than 0 kg and no more than 30 kg.
+2. Book a parcel. Enter sender, recipient, collection and delivery information. A unique random tracking number is immediately created and saved.
+3. In the staff dashboard, review the address information, confirm the delivery zone and correct the quote before payment. The source price list does not define zone boundaries, so the selected zone is an estimate and a staff decision is required.
+4. Return to the tracking page with the tracking number. The payment button becomes available after the quote is confirmed.
+5. Choose Orange Money. In test mode, simulate a payment. No actual funds are moved.
+6. Staff can advance the parcel through Ready for collection, Collected, In transit, Out for delivery and Delivered. Customers see a real event history from the database, but not names, addresses or contact information.
+
+Keep tracking codes private. They are bearer identifiers for public status and payment references and are deliberately hard to guess. No live GPS positioning is claimed; tracking records staff-entered status events.
+
+## 4. Advertisements
+
+The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
+
+## 5. Orange Money: test mode versus real payments
+
+Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
+
+Real merchant payments:
+- Obtain an official Orange Money DuelaEasy merchant account and merchant code from Orange Botswana.
+- Set PAYMENT_MODE=manual and ORANGE_MERCHANT_CODE to the actual merchant code in .env.
+- Customers receive the confirmed BWP amount and use the official wallet merchant payment menu to pay on their phone, then submit the payment reference on this site.
+- Staff must check the merchant transaction records for the exact reference, amount and receipt before marking a payment verified. Duplicate references are rejected. A reference alone does not prove payment.
+- The site never collects wallet PINs, OTPs, or card details. Do not ask customers to share these secrets.
+- Use a separate clean production database (do not carry demo bookings into live operations), configure HTTPS and a strong staff password, and set NODE_ENV=production.
+
+If you want fully automated Orange Money Web Payment (provider-hosted online checkout with verified server-side status/callbacks), apply for Web Payment API access; Orange requires merchant onboarding. Implementation of the live API requires the merchant-specific documentation, sandbox credentials, callback verification method and approved endpoint/currency details. Those were not supplied, so the packaged workflow is manual merchant payment + staff verification, not a live automated API integration.
+
+Official sources:
+- Orange Botswana developer services: https://www.orange.co.bw/business/en/orange-developer.html
+- Orange Money Web Payment: https://developer.orange.com/apis/om-webpay/
+- Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
+- Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
+
+## 6. Before going live
+
+The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add staff individual accounts and roles, account recovery, comprehensive audit logs, notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The site's locality is Molepolole, Botswana.
+
+Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
+
+## 7. Visual and usability tests
+
+Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
+
+Development checks completed in the build environment:
+- All 4 automated Node test cases passed, including the complete HTTP booking, staff, payment simulation, tracking and ad flow.
+- All 6 public pages rendered at 320, 390, 768 and 1280px without horizontal overflow or broken images.
+- axe-core WCAG 2/2.1 A and AA checks returned zero violations on the public pages at 390/1280px and on populated tracking, payment and staff dashboard pages at 320/1280px. This does not replace manual WAVE testing or an accessibility audit.
+- The real merchant payment flow was tested only with an in-memory simulated reference, not with a real Orange Money account.
