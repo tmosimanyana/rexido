@@ -26,5 +26,8 @@ module.exports=function staffRoute(c){
   router.post("/users/:id/active",c.need("users.manage"),c.setActive)
   router.post("/users/:id/reset",c.need("users.manage"),c.resetPassword)
   router.get("/audit",c.need("audit.view"),c.audit)
+  router.get("/invoices",c.need("invoices.view"),c.invoices)
+  router.get("/invoices/:number",c.need("invoices.view"),c.invoice)
+  router.get("/receipts/:number",c.need("invoices.view"),c.receipt)
   return router
 }

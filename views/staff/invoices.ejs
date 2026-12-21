@@ -1,0 +1,30 @@
+<%- include("_bar", {heading:"Invoices and receipts"}) %>
+<section class="section" aria-labelledby="totals-title">
+  <h2 id="totals-title">Balances</h2>
+  <div class="stat-grid">
+    <div class="stat"><strong><%= money(totals.outstandingCents) %></strong><span>Outstanding (<%= totals.outstandingCount %> unpaid invoice<%= totals.outstandingCount===1?"":"s" %>)</span></div>
+    <div class="stat"><strong><%= money(totals.receivedCents) %></strong><span>Received (<%= totals.receivedCount %> receipt<%= totals.receivedCount===1?"":"s" %>)</span></div>
+    <div class="stat"><strong><%= totals.voidCount %></strong><span>Void invoices</span></div>
+    <% if(totals.testReceipts){ %><div class="stat"><strong><%= totals.testReceipts %></strong><span>Test receipts (not counted)</span></div><% } %>
+  </div>
+  <% if(totals.refundsToArrange.length){ %>
+    <div class="notice"><strong>Refunds to arrange:</strong> these shipments were cancelled after payment.
+      <ul class="clean-list"><% for(const r of totals.refundsToArrange){ %><li><a href="/staff/invoices/<%= r.number %>"><%= r.number %></a> · <span class="tracking-code"><%= r.code %></span> · <%= money(r.amount_cents) %></li><% } %></ul>
+    </div>
+  <% } %>
+</section>
+
+<section class="section" aria-labelledby="invoice-list-title">
+  <div class="section-heading"><h2 id="invoice-list-title">Invoices</h2>
+    <nav class="filter-links" aria-label="Filter invoices"><% for(const [v,l] of [["","All"],["unpaid","Unpaid"],["paid","Paid"],["void","Void"]]){ %><a href="/staff/invoices<%= v ? "?status="+v : "" %>" <% if(status===v){ %>aria-current="page"<% } %>><%= l %></a><% } %></nav>
+  </div>
+  <% if(!invoices.length){ %><p>No invoices<%= status ? " with this status" : "" %> yet. An invoice is issued when a parcel's price is confirmed.</p><% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Invoices<%= status ? " with status "+status : "" %>, newest first</caption>
+      <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Customer</th><th scope="col">Tracking number</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead>
+      <tbody><% for(const i of invoices){ %><tr><td><a href="/staff/invoices/<%= i.number %>"><%= i.number %></a></td><td><%= date(i.issued_at) %></td><td><%= i.sender_name %></td><td class="tracking-code"><%= i.code %></td><td><%= money(i.amount_cents) %></td><td><span class="invoice-status <%= i.status %>"><%= i.status %></span></td></tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+</section>

@@ -77,6 +77,13 @@ function makePublic(store,config) {
         res.status(400).render("payment",{title:"Orange Money payment",parcel,mode:config.paymentMode,merchantCode:config.merchantCode,error:e.message})
       }
     },
+    // Public payment receipt, reached with the tracking number. It shows no names, addresses or contact details.
+    receipt(req,res,next) {
+      res.set("Cache-Control","no-store")
+      const parcel=store.publicParcel(req.params.code)
+      if(!parcel?.receipt) return next()
+      res.render("receipt",{title:"Payment receipt",parcel,receipt:parcel.receipt})
+    },
     advertise:formPage("advertising"),
     corporate:formPage("quote"),
     inquiry(req,res,next) {

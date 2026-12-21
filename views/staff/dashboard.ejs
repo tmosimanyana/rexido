@@ -73,7 +73,7 @@
       </form>
       <% if(issues.includes("cancelled") && p.payment_state!=="unpaid"){ %><p class="hint">A payment has been submitted for this parcel. If you cancel it, arrange any refund separately.</p><% } %>
     <% } %>
-    <a href="/track?code=<%= p.code %>">Public tracking page</a>
+    <p class="parcel-links"><a href="/track?code=<%= p.code %>">Public tracking page</a><% if(p.invoice_number && can("invoices.view")){ %> · <a href="/staff/invoices/<%= p.invoice_number %>">Invoice <%= p.invoice_number %></a> (<%= p.invoice_status %>)<% } %></p>
  </article><% } %>
 </section>
 <% } %>

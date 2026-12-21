@@ -6,6 +6,7 @@
 <nav class="dashboard-nav" aria-label="Staff pages">
   <a href="/staff" <% if(path==="/staff"||path==="/staff/"){ %>aria-current="page"<% } %>>Dashboard</a>
   <% if(can("users.manage")){ %><a href="/staff/users" <% if(path==="/staff/users"){ %>aria-current="page"<% } %>>Staff accounts</a><% } %>
+  <% if(can("invoices.view")){ %><a href="/staff/invoices" <% if(path.startsWith("/staff/invoices")){ %>aria-current="page"<% } %>>Invoices</a><% } %>
   <% if(can("audit.view")){ %><a href="/staff/audit" <% if(path==="/staff/audit"){ %>aria-current="page"<% } %>>Audit log</a><% } %>
   <a href="/staff/roles" <% if(path==="/staff/roles"){ %>aria-current="page"<% } %>>Roles</a>
   <a href="/staff/password" <% if(path==="/staff/password"){ %>aria-current="page"<% } %>>Change password</a>

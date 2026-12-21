@@ -1,0 +1,16 @@
+<header class="doc-header">
+  <div class="doc-company">
+    <img src="/images/rexido-logo.webp" alt="" width="64" height="65">
+    <div>
+      <strong><%= company.name %></strong>
+      <span><%= company.address %></span>
+      <span><%= company.phones.map(p=>p.label).join(" · ") %></span>
+      <span><%= company.email %></span>
+    </div>
+  </div>
+  <div class="doc-title">
+    <p class="doc-kind"><%= kind %></p>
+    <p class="doc-number"><%= number %></p>
+    <p>Date: <%= issued %></p>
+  </div>
+</header>

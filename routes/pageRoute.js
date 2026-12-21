@@ -25,6 +25,7 @@ module.exports=function pageRoute(c) {
   router.get("/track",limiter(120,15*60*1000),c.tracking)
   router.get("/payment/:code",c.payment)
   router.post("/payment/:code",submissionLimit,c.submitPayment)
+  router.get("/receipt/:code",limiter(120,15*60*1000),c.receipt)
   router.get("/advertise",c.advertise)
   router.get("/special-quote",c.corporate)
   router.post("/inquiry/:kind",submissionLimit,c.inquiry)

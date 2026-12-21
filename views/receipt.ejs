@@ -1,0 +1,16 @@
+<% const day=iso=>new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"Africa/Gaborone"}).format(new Date(iso)) %>
+<nav class="doc-actions no-print" aria-label="Receipt actions"><a href="/track?code=<%= parcel.code %>">Back to tracking</a><button type="button" class="button secondary small" data-print>Print or save as PDF</button></nav>
+<article class="document" aria-label="Payment receipt <%= receipt.number %>">
+  <%- include("partials/doc-header", {kind:"PAYMENT RECEIPT", number:receipt.number, issued:day(receipt.issued_at)}) %>
+  <% if(receipt.test){ %><p class="doc-stamp void">TEST RECEIPT – made in test mode. No money was received.</p><% } %>
+  <dl class="key-values doc-facts">
+    <div><dt>Tracking number</dt><dd class="tracking-code"><%= parcel.code %></dd></div>
+    <div><dt>Amount received</dt><dd><%= money(receipt.amount_cents) %></dd></div>
+    <div><dt>Payment method</dt><dd><%= receipt.method %></dd></div>
+    <div><dt>Payment reference ends</dt><dd class="tracking-code">…<%= receipt.reference.slice(-4) %></dd></div>
+    <div><dt>Service</dt><dd>Courier delivery, Zone <%= parcel.zone %>, <%= parcel.billable_kg %> kg charged</dd></div>
+  </dl>
+  <p class="hint">This receipt confirms payment for the parcel above. For privacy it does not show names or addresses. For a full invoice, <a href="/contact">contact us</a>.</p>
+  <footer class="doc-footer"><p>Thank you for choosing Rexido Couriers.</p></footer>
+</article>
+<script src="/js/print.js" defer></script>

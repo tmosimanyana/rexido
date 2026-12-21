@@ -74,13 +74,22 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - The audit log (/staff/audit, Director and Administrator) records sign-ins, failed sign-ins, password changes, account and role changes, and every action on parcels, payments, advertisements and enquiries.
 - Sign-in allows 10 failed attempts per address per 15 minutes; successful sign-ins do not count. Changing a password, resetting it or deactivating an account ends that person's sessions. Existing shared-password sessions are cleared when upgrading.
 - Driver jobs: Operations Managers, Branch Managers and Transport Managers assign a parcel to an active driver from its card on the dashboard. Drivers see only their own jobs ("My jobs"), with the collection or delivery address, the contact's phone number and an "Open in maps" link, and can update only those parcels. A job ends automatically when the parcel reaches the sorting centre, is delivered, or is returned or cancelled; the next leg needs a new assignment. Removing someone's Driver role or deactivating them unassigns their jobs.
-- Not built yet: fleet records, invoices and branch-level data separation (Branch Managers see every branch's parcels).
+- Not built yet: fleet records and branch-level data separation (Branch Managers see every branch's parcels).
 
-## 5. Advertisements
+## 5. Invoices and receipts
+
+- An invoice (INV-000001, INV-000002, …) is issued automatically when staff confirm a parcel's price. Its amount and wording are fixed at that moment. A receipt (RCT-000001, …) is issued when a payment is verified and marks the invoice paid. Cancelling a booking before payment voids its invoice. Numbers are sequential and never reused.
+- Staff with the invoices permission (Director, Finance, Operations Manager, Branch Manager, Customer Service) see /staff/invoices: outstanding and received totals, void invoices, refunds to arrange for shipments cancelled after payment, and every invoice. Invoices and receipts open as printable pages; "Print or save as PDF" uses the browser's print dialog.
+- Customers see a "View payment receipt" link on the tracking page once paid. Because anyone with the tracking number can open it, the public receipt shows no names or addresses and only the last 4 characters of the payment reference.
+- Test-mode payments produce receipts marked TEST RECEIPT, which are never counted as money received.
+- On upgrade, parcels already priced or paid get invoices and receipts dated from their history.
+- Not printed until Rexido confirms them: VAT registration and rate, and the company registration number. Invoices show no VAT.
+
+## 6. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 6. Orange Money: test mode versus real payments
+## 7. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -100,18 +109,18 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 7. Before going live
+## 8. Before going live
 
 The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 8. Visual and usability tests
+## 9. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 
 Development checks completed in the build environment:
-- All 9 automated Node test cases pass, including the complete HTTP booking, staff accounts and permissions, payment simulation, tracking and ad flow.
+- All 11 automated Node test cases pass, including the complete HTTP booking, staff accounts and permissions, payment simulation, tracking and ad flow.
 - All 6 public pages rendered at 320, 390, 768 and 1280px without horizontal overflow or broken images.
 - axe-core WCAG 2/2.1 A and AA checks returned zero violations on the public pages at 390/1280px and on populated tracking, payment and staff dashboard pages at 320/1280px. This does not replace manual WAVE testing or an accessibility audit.
 - The real merchant payment flow was tested only with an in-memory simulated reference, not with a real Orange Money account.

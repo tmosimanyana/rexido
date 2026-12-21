@@ -119,17 +119,56 @@ test("driver jobs: only active drivers; jobs end at drop-off, delivery, closure,
     assert.deepEqual(store.listDrivers(),[])
   } finally {store.db.close()}
 })
+test("invoices and receipts: issued at pricing and payment, numbered in order, voided on cancellation, test money excluded",()=>{
+  const store=createStore(":memory:")
+  try{
+    const book=()=>store.createParcel(sample)
+    const a=book();assert.equal(store.listInvoices().length,0)                    // nothing until the price is confirmed
+    store.confirmQuote(a.code,2)
+    const invA=store.getInvoice("inv-000001")
+    assert.equal(invA.status,"unpaid");assert.equal(invA.amount_cents,10900);assert.match(invA.description,/Zone 2, 2\.5 kg charged \(2\.3 kg actual\)/)
+    store.submitPayment(a.code,"OM-REF-1","manual")
+    assert.equal(store.getInvoice("INV-000001").status,"unpaid")                  // a submitted reference is not yet money
+    store.verifyPayment(a.code,true)
+    const paidA=store.getInvoice("INV-000001")
+    assert.equal(paidA.status,"paid");assert.equal(paidA.receipts[0].number,"RCT-000001");assert.equal(paidA.receipts[0].test,0)
+    assert.equal(store.publicParcel(a.code).receipt.number,"RCT-000001")
+
+    const b=book();store.confirmQuote(b.code,1);store.submitPayment(b.code,"OM-REF-2","manual");store.verifyPayment(b.code,false)
+    assert.equal(store.getInvoice("INV-000002").status,"unpaid");assert.equal(store.getInvoice("INV-000002").receipts.length,0)
+    store.recordIssue(b.code,"cancelled")
+    assert.equal(store.getInvoice("INV-000002").status,"void")
+
+    const c=book();store.confirmQuote(c.code,1);store.submitPayment(c.code,"","demo")
+    assert.equal(store.getReceipt("RCT-000002").test,1)
+
+    store.recordIssue(a.code,"cancelled")                                            // cancelled after a real payment
+    const t=store.billingSummary()
+    assert.equal(t.receivedCents,10900);assert.equal(t.receivedCount,1);assert.equal(t.testReceipts,1)
+    assert.equal(t.outstandingCount,0);assert.equal(t.voidCount,1)
+    assert.deepEqual(t.refundsToArrange.map(r=>r.number),["INV-000001"])
+    assert.deepEqual(store.listInvoices("void").map(i=>i.number),["INV-000002"])
+    assert.equal(store.listParcels().find(p=>p.code===c.code).invoice_number,"INV-000003")
+  } finally {store.db.close()}
+})
 test("existing databases gain the new booking columns without losing parcels",()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"rexido-")),file=path.join(dir,"old.sqlite")
   const old=new DatabaseSync(file)
   old.exec(`CREATE TABLE parcels (id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, sender_name TEXT NOT NULL, sender_email TEXT NOT NULL, sender_phone TEXT NOT NULL, recipient_name TEXT NOT NULL, recipient_phone TEXT NOT NULL, pickup TEXT NOT NULL, destination TEXT NOT NULL, kg REAL NOT NULL, billable_kg REAL NOT NULL, zone INTEGER NOT NULL, amount_cents INTEGER NOT NULL, status TEXT NOT NULL, payment_state TEXT NOT NULL DEFAULT 'unpaid', created_at TEXT NOT NULL);
     INSERT INTO parcels(code,sender_name,sender_email,sender_phone,recipient_name,recipient_phone,pickup,destination,kg,billable_kg,zone,amount_cents,status,created_at) VALUES('RX-AAAAAAAAAAAAAAAAAA','a','a@b.c','7123456','b','7234567','x','y',1,1,1,6800,'Booking received','2026-01-01T00:00:00Z'),
-      ('RX-BBBBBBBBBBBBBBBBBB','a','a@b.c','7123456','b','7234567','x','y',1,1,1,6800,'Collected','2026-01-01T00:00:00Z');`)
+      ('RX-BBBBBBBBBBBBBBBBBB','a','a@b.c','7123456','b','7234567','x','y',1,1,1,6800,'Collected','2026-01-01T00:00:00Z');
+    CREATE TABLE payments (id INTEGER PRIMARY KEY, parcel_id INTEGER NOT NULL, reference TEXT NOT NULL UNIQUE, amount_cents INTEGER NOT NULL, method TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, verified_at TEXT);
+    INSERT INTO payments(parcel_id,reference,amount_cents,method,state,created_at,verified_at) VALUES(2,'OM-OLD-1',6800,'Orange Money DuelaEasy','verified','2026-01-02T08:00:00Z','2026-01-02T09:00:00Z');`)
   old.close()
   const store=createStore(file)
   try{
     assert.equal(store.findParcel("RX-AAAAAAAAAAAAAAAAAA").description,"")
     assert.equal(store.findParcel("RX-BBBBBBBBBBBBBBBBBB").status,"Parcel collected")
+    // Invoices and receipts are created for parcels priced or paid before invoicing existed, dated from their history.
+    assert.equal(store.listInvoices().length,1)
+    const oldInvoice=store.getInvoice("INV-000001")
+    assert.equal(oldInvoice.code,"RX-BBBBBBBBBBBBBBBBBB");assert.equal(oldInvoice.status,"paid");assert.equal(oldInvoice.paid_at,"2026-01-02T09:00:00Z")
+    assert.equal(store.getReceipt("RCT-000001").reference,"OM-OLD-1")
     const p=store.createParcel({...sample,dimensions:{length:10,width:20,height:30}})
     assert.equal(p.description,"Boxed test documents");assert.equal(p.height_cm,30);assert.equal(p.collection_date,sample.collectionDate)
   } finally {store.db.close();fs.rmSync(dir,{recursive:true,force:true})}
@@ -260,7 +299,14 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await post("/staff/parcel/"+ref+"/confirm",{zone:"2"})).response.status,303)
     const checkout=await get("/payment/"+ref);assert.equal(checkout.response.status,200);assert.match(checkout.html,/no real money/);assert.match(checkout.html,/P109\.00/)
     assert.equal((await post("/payment/"+ref,{})).response.status,303)
-    assert.match((await get("/track?code="+ref)).html,/Test payment only/)
+    const paidTracking=(await get("/track?code="+ref)).html
+    assert.match(paidTracking,/Test payment only/);assert.match(paidTracking,new RegExp('href="/receipt/'+ref+'"'))
+    const publicReceipt=await get("/receipt/"+ref)
+    assert.equal(publicReceipt.response.status,200);assert.match(publicReceipt.html,/TEST RECEIPT/);assert.match(publicReceipt.html,/P109\.00/)
+    assert.doesNotMatch(publicReceipt.html,/Sample Sender|sender@example|Collection test address|DEMO-/)   // no personal data or full reference
+    assert.match(publicReceipt.html,/media="print"/);assert.match(publicReceipt.html,/\/js\/print\.js/)
+    assert.equal((await get("/receipt/RX-000000000000000000")).response.status,404)
+    assert.equal((await get("/receipt/not-a-code")).response.status,404)
     assert.equal((await post("/payment/"+ref,{})).response.status,400)
     // Driver jobs: a manager assigns the parcel; the driver sees and updates only their own jobs.
     const driverId=store.listUsers().find(u=>u.username==="driver1").id
@@ -280,6 +326,7 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.equal((await post("/staff/parcel/"+ref+"/issue",{issue:"held"})).response.status,403)
     assert.equal((await post("/staff/inquiries/1/resolve",{})).response.status,403)
     assert.equal((await get("/staff/audit")).response.status,403)
+    assert.equal((await get("/staff/invoices")).response.status,403)                  // drivers do not see billing
     assert.equal(store.findParcel(ref).status,"Parcel collected")
     await signIn("branch.mgr",passwords["branch.mgr"])
     assert.equal((await post("/staff/parcel/"+ref+"/progress",{})).response.status,303)   // received at sorting centre
@@ -299,6 +346,13 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     await signIn("cash.fin",financeTemp)
     const finDash=(await get("/staff")).html
     assert.match(finDash,/Verified payments/);assert.match(finDash,/Damaged parcel report/);assert.doesNotMatch(finDash,/Mark as /)
+    const invoiceList=(await get("/staff/invoices")).html
+    assert.match(invoiceList,/Test receipts \(not counted\)/)
+    const invoiceNumber=store.listParcels().find(p=>p.code===ref).invoice_number
+    const invoicePage=await get("/staff/invoices/"+invoiceNumber)
+    assert.equal(invoicePage.response.status,200);assert.match(invoicePage.html,/Sample Sender/);assert.match(invoicePage.html,/PAID/);assert.match(invoicePage.html,/Amount due<\/th><td class="num">P0\.00/)
+    assert.equal((await get("/staff/invoices/INV-999999")).response.status,404)
+    assert.equal((await get("/staff/receipts/RCT-000001")).response.status,200)
     await signIn("admin",passwords.admin)
     assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Sample sponsor",description:"Example test listing",url:"https://example.com"})).response.status,303)
     assert.match((await get("/")).html,/Sample sponsor/)

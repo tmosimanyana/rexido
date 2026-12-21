@@ -156,6 +156,20 @@ function makeStaff(store,config) {
       return {username:u.username,password,text:"Password reset for "+u.full_name+"."}
     })},
     audit(req,res){res.render("staff/audit",{title:"Audit log",entries:store.listAudit()})},
+    invoices(req,res){
+      const status=["unpaid","paid","void"].includes(req.query.status)?req.query.status:""
+      res.render("staff/invoices",{title:"Invoices",invoices:store.listInvoices(status),status,totals:store.billingSummary()})
+    },
+    invoice(req,res,next){
+      const invoice=store.getInvoice(req.params.number)
+      if(!invoice) return next()
+      res.render("staff/invoice",{title:"Invoice "+invoice.number,invoice})
+    },
+    receipt(req,res,next){
+      const receipt=store.getReceipt(req.params.number)
+      if(!receipt) return next()
+      res.render("staff/receipt",{title:"Receipt "+receipt.number,receipt})
+    },
     roles(req,res){res.render("staff/roles",{title:"Roles and permissions",roles:ROLES,permissions:PERMISSIONS})}
   }
 }

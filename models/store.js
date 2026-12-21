@@ -4,6 +4,7 @@ const fs = require("node:fs")
 const crypto = require("node:crypto")
 const { quote } = require("./rates")
 const { attachUsers } = require("./users")
+const { attachBilling } = require("./billing")
 
 // Main parcel journey. Indexes 0-2 are the booking and payment steps; 3 onward follow the parcel itself.
 const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Parcel collected", "Received at sorting centre", "Sorted and dispatched", "In transit", "Received at destination hub", "Out for delivery", "Delivered"]
@@ -77,6 +78,8 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     try { const v = fn(); db.exec("COMMIT"); return v }
     catch (e) { db.exec("ROLLBACK"); throw e }
   }
+  const billing = attachBilling(db, { run, get, all, stamp })
+  billing.backfill()
   function addEvent(id, label) { run("INSERT INTO events(parcel_id,label,created_at) VALUES(?,?,?)", id,label,stamp()) }
   function findParcel(ref) {
     if (!/^RX-[A-F0-9]{18}$/.test(String(ref || "").trim().toUpperCase())) return null
@@ -98,6 +101,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     // Public result intentionally excludes customer names, addresses and contact details.
     const { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception } = p
     return { code, kg, billable_kg, zone, amount_cents, status, payment_state, created_at, exception,
+      receipt: billing.latestReceiptForParcel(p.id) || null,
       events: all("SELECT label,created_at FROM events WHERE parcel_id=? ORDER BY id DESC", p.id) }
   }
   function confirmQuote(ref, zone) {
@@ -107,6 +111,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       const q = quote(p.kg, zone)
       run("UPDATE parcels SET zone=?,billable_kg=?,amount_cents=?,status=? WHERE id=?",q.zone,q.billableKg,q.cents,STAGES[1],p.id)
       addEvent(p.id,"Delivery quote confirmed")
+      return billing.issueInvoice(findParcel(ref))
     })
   }
   function submitPayment(ref, reference, mode) {
@@ -123,6 +128,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
         p.id,paymentRef,p.amount_cents,demo ? "Orange Money test" : "Orange Money DuelaEasy",state,stamp(),demo ? stamp() : null)
       run("UPDATE parcels SET payment_state=?,status=? WHERE id=?", state,demo ? STAGES[2] : STAGES[1],p.id)
       addEvent(p.id,demo ? "Test payment completed (no funds transferred)" : "Payment reference submitted for verification")
+      if (demo) billing.issueReceipt(p, get("SELECT * FROM payments WHERE reference=?", paymentRef))
       return state
     })
   }
@@ -136,6 +142,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       run("UPDATE payments SET state=?,verified_at=? WHERE id=?",state,stamp(),payment.id)
       run("UPDATE parcels SET payment_state=?,status=? WHERE id=?",state,approved ? STAGES[2] : STAGES[1],p.id)
       addEvent(p.id,approved ? "Orange Money payment verified" : "Payment reference rejected; submit the correct reference")
+      if (approved) billing.issueReceipt(p, get("SELECT * FROM payments WHERE id=?", payment.id))
     })
   }
   function nextStage(p) {
@@ -165,6 +172,7 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
       guard?.(key, p)
       if (Object.hasOwn(OUTCOMES, key)) run("UPDATE parcels SET status=?,exception=NULL,assigned_driver_id=NULL WHERE id=?", OUTCOMES[key], p.id)
       else run("UPDATE parcels SET exception=? WHERE id=?", key, p.id)
+      if (key === "cancelled") billing.voidUnpaidInvoice(p.id)
       addEvent(p.id, OUTCOMES[key] || EXCEPTIONS[key])
       return OUTCOMES[key] || EXCEPTIONS[key]
     })
@@ -214,8 +222,8 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   // All parcels, or with driverId only those assigned to that driver.
   function listParcels({ driverId } = {}) {
     const rows = driverId
-      ? all("SELECT p.*,u.full_name AS driver_name FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id WHERE p.assigned_driver_id=? ORDER BY p.collection_date, p.id", Number(driverId))
-      : all("SELECT p.*,u.full_name AS driver_name FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id ORDER BY p.id DESC LIMIT 150")
+      ? all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id WHERE p.assigned_driver_id=? ORDER BY p.collection_date, p.id", Number(driverId))
+      : all("SELECT p.*,u.full_name AS driver_name,i.number AS invoice_number,i.status AS invoice_status FROM parcels p LEFT JOIN staff_users u ON u.id=p.assigned_driver_id LEFT JOIN invoices i ON i.parcel_id=p.id ORDER BY p.id DESC LIMIT 150")
     return rows.map(p => ({...p,next:p.exception?null:nextStage(p),issues:allowedIssues(p),latestPayment:get("SELECT * FROM payments WHERE parcel_id=? ORDER BY id DESC LIMIT 1",p.id)}))
   }
   function activeAds() { return all("SELECT id,kind,title,description,url FROM ads WHERE active=1 ORDER BY id DESC LIMIT 12") }
@@ -241,6 +249,8 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
     return i
   }
   const users = attachUsers(db, { run, get, all, tx, stamp })
-  return {db,...users,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
+  // Only the read functions are exposed; documents are issued by the parcel and payment steps above.
+  const { issueInvoice, issueReceipt, voidUnpaidInvoice, backfill, ...billingQueries } = billing
+  return {db,...users,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

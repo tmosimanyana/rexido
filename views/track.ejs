@@ -22,6 +22,7 @@
       <dl class="key-values"><div><dt>Actual weight</dt><dd><%= parcel.kg %> kg</dd></div><div><dt>Billable weight</dt><dd><%= parcel.billable_kg %> kg</dd></div><div><dt>Zone</dt><dd><%= parcel.zone %></dd></div><div><dt><%= parcel.status==="Booking received"?"Estimated price":"Confirmed price" %></dt><dd><%= money(parcel.amount_cents) %></dd></div><div><dt>Payment</dt><dd><%= ({unpaid:"Not paid",submitted:"Awaiting verification",verified:"Verified",test_paid:"Test payment only",rejected:"Reference rejected"})[parcel.payment_state] %></dd></div></dl>
       <% if(parcel.status==="Booking received"){ %><div class="notice">Rexido staff must confirm the delivery zone before payment.</div><% } %>
       <% if(parcel.status==="Awaiting payment" && ["unpaid","rejected"].includes(parcel.payment_state)){ %><a class="button orange" href="/payment/<%= parcel.code %>">Orange Money payment</a><% } %>
+      <% if(parcel.receipt){ %><p><a class="button secondary small" href="/receipt/<%= parcel.code %>">View payment receipt</a></p><% } %>
       <% if(parcel.payment_state==="submitted" && parcel.status==="Awaiting payment"){ %><div class="notice">Your reference is awaiting staff verification. Do not pay again unless instructed.</div><% } %>
     </section>
     <section class="panel" aria-labelledby="timeline-title"><h2 id="timeline-title">Tracking history</h2><ol class="timeline">
