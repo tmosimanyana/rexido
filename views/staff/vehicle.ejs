@@ -1,0 +1,84 @@
+<%- include("_bar", {heading:"Vehicle "+vehicle.registration}) %>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% const val=(k,d="")=>typeof form[k]==="string"?form[k]:d, km=n=>n===null||n===undefined?"–":n.toLocaleString("en-GB")+" km" %>
+<% if(can("fleet.view")){ %><p><a href="/staff/fleet">← All vehicles</a></p><% } %>
+
+<section class="section" aria-labelledby="vehicle-title">
+  <h2 id="vehicle-title"><%= vehicle.description %> <span class="hint">(<%= kinds[vehicle.kind]||vehicle.kind %><%= vehicle.year?", "+vehicle.year:"" %>)</span></h2>
+  <div class="stat-grid">
+    <div class="stat"><strong><%= statuses[vehicle.status]||vehicle.status %></strong><span>Status</span></div>
+    <div class="stat"><strong><%= vehicle.driver_name||"None" %></strong><span>Driver</span></div>
+    <div class="stat"><strong><%= km(vehicle.odometer_km) %></strong><span>Last odometer reading</span></div>
+    <div class="stat"><strong><%= vehicle.insurance_expiry||"–" %></strong><span>Insurance expires</span></div>
+    <div class="stat"><strong><%= vehicle.licence_expiry||"–" %></strong><span>Licence disc expires</span></div>
+    <div class="stat"><strong><%= [vehicle.service_due_date,vehicle.service_due_km!==null?km(vehicle.service_due_km):null].filter(Boolean).join(" or ")||"–" %></strong><span>Next service</span></div>
+  </div>
+  <% if(can("fleet.view")){ %>
+  <p>Since <%= costsSince %>: fuel <strong><%= Number(costs.litres).toLocaleString("en-GB",{maximumFractionDigits:2}) %> litres</strong> costing <strong><%= money(costs.fuel_cents) %></strong>; service, repairs and inspections <strong><%= money(costs.other_cents) %></strong>.</p>
+  <% } %>
+</section>
+
+<section class="section" aria-labelledby="log-title">
+  <form method="post" action="/staff/fleet/<%= vehicle.id %>/records" class="panel stack-form">
+    <h2 id="log-title"><%= manage?"Add to the vehicle log":"Report fuel, mileage or a problem" %></h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-grid">
+      <div><label for="rec-kind">What are you recording?</label><select id="rec-kind" name="kind" required><option value="">Choose…</option><% for(const k of logKinds){ %><option value="<%= k %>" <%= val("kind")===k?"selected":"" %>><%= recordKinds[k] %></option><% } %></select></div>
+      <div><label for="rec-date">Date</label><input id="rec-date" name="recordDate" type="date" required max="<%= today %>" value="<%= val("recordDate",today) %>"></div>
+      <div><label for="rec-km">Odometer, km</label><input id="rec-km" name="odometerKm" inputmode="numeric" maxlength="9" value="<%= val("odometerKm") %>" aria-describedby="rec-km-hint"><p class="hint" id="rec-km-hint">Required for an odometer reading. Cannot be lower than <%= km(vehicle.odometer_km) %>.</p></div>
+      <div><label for="rec-litres">Litres (fuel only)</label><input id="rec-litres" name="litres" inputmode="decimal" maxlength="9" value="<%= val("litres") %>"></div>
+      <div><label for="rec-cost">Cost in Pula (optional)</label><input id="rec-cost" name="cost" inputmode="decimal" maxlength="10" value="<%= val("cost") %>"></div>
+      <% if(logKinds.includes("inspection")){ %><div><label for="rec-result">Inspection result</label><select id="rec-result" name="result"><option value="">–</option><option value="pass" <%= val("result")==="pass"?"selected":"" %>>Pass</option><option value="fail" <%= val("result")==="fail"?"selected":"" %>>Fail</option></select></div><% } %>
+    </div>
+    <label for="rec-notes">Notes<span class="hint"> – required for a service, repair or issue</span></label>
+    <textarea id="rec-notes" name="description" maxlength="500" rows="3"><%= val("description") %></textarea>
+    <button type="submit" class="button primary">Save entry</button>
+  </form>
+</section>
+
+<section class="section" aria-labelledby="records-title">
+  <h2 id="records-title">Vehicle log</h2>
+  <% if(!records.length){ %><p>Nothing logged yet.</p><% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Vehicle log, newest first</caption>
+      <thead><tr><th scope="col">Date</th><th scope="col">Entry</th><th scope="col">Odometer</th><th scope="col">Litres</th><th scope="col">Cost</th><th scope="col">Notes</th><th scope="col">By</th></tr></thead>
+      <tbody><% for(const r of records){ %><tr>
+        <td><%= r.record_date %></td>
+        <td><%= recordKinds[r.kind]||r.kind %><% if(r.result){ %> – <strong><%= r.result==="pass"?"Pass":"Fail" %></strong><% } %>
+          <% if(r.kind==="issue"){ %><br><span class="status-tag <%= r.resolved?"":"closed" %>"><%= r.resolved?"Resolved":"Open" %></span>
+            <% if(!r.resolved && manage){ %><form method="post" action="/staff/fleet/<%= vehicle.id %>/records/<%= r.id %>/resolve" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" class="button secondary small">Mark resolved</button></form><% } %>
+          <% } %></td>
+        <td><%= km(r.odometer_km) %></td>
+        <td><%= r.litres??"–" %></td>
+        <td><%= r.cost_cents!==null?money(r.cost_cents):"–" %></td>
+        <td><%= r.description||"–" %></td>
+        <td><%= r.recorded_by %></td>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+</section>
+
+<% if(manage){ %>
+<section class="section" aria-labelledby="allocate-title">
+  <form method="post" action="/staff/fleet/<%= vehicle.id %>/allocate" class="panel stack-form">
+    <h2 id="allocate-title">Driver</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label for="alloc-driver">Allocated driver</label>
+    <select id="alloc-driver" name="driver"><option value="">No driver</option><% for(const d of drivers){ %><option value="<%= d.id %>" <%= vehicle.driver_id===d.id?"selected":"" %>><%= d.full_name %> (<%= d.username %>)</option><% } %></select>
+    <p class="hint">A driver has one vehicle at a time. Choosing a driver who already has a vehicle moves them to this one.</p>
+    <button type="submit" class="button secondary">Save driver</button>
+  </form>
+</section>
+
+<section class="section" aria-labelledby="edit-title">
+  <form method="post" action="/staff/fleet/<%= vehicle.id %>" class="panel stack-form">
+    <h2 id="edit-title">Vehicle details</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include("_vehicle-fields", {v:vehicle,prefix:"edit-",withOdometer:false,odometer:""}) %>
+    <p class="hint">Retiring a vehicle releases its driver. Odometer readings are changed through the log.</p>
+    <button type="submit" class="button secondary">Save details</button>
+  </form>
+</section>
+<% } %>

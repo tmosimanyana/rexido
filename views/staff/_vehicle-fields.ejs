@@ -1,0 +1,13 @@
+<div class="form-grid">
+  <div><label for="<%= prefix %>registration">Registration number</label><input id="<%= prefix %>registration" name="registration" required maxlength="15" value="<%= v.registration %>" autocapitalize="characters" spellcheck="false" placeholder="B 123 ABC"></div>
+  <div><label for="<%= prefix %>description">Make and model</label><input id="<%= prefix %>description" name="description" required maxlength="80" value="<%= v.description %>" placeholder="Toyota Quantum"></div>
+  <div><label for="<%= prefix %>kind">Type</label><select id="<%= prefix %>kind" name="kind" required><option value="">Choose…</option><% for(const [k,l] of Object.entries(kinds)){ %><option value="<%= k %>" <%= v.kind===k?"selected":"" %>><%= l %></option><% } %></select></div>
+  <div><label for="<%= prefix %>year">Year (optional)</label><input id="<%= prefix %>year" name="year" inputmode="numeric" maxlength="4" value="<%= v.year??"" %>"></div>
+  <div><label for="<%= prefix %>status">Status</label><select id="<%= prefix %>status" name="status"><% for(const [k,l] of Object.entries(statuses)){ %><option value="<%= k %>" <%= v.status===k?"selected":"" %>><%= l %></option><% } %></select></div>
+  <% if(withOdometer){ %><div><label for="<%= prefix %>odometer">Odometer now, km (optional)</label><input id="<%= prefix %>odometer" name="odometerKm" inputmode="numeric" maxlength="9" value="<%= odometer %>"></div><% } %>
+  <div><label for="<%= prefix %>insurance">Insurance expiry</label><input id="<%= prefix %>insurance" name="insuranceExpiry" type="date" value="<%= v.insurance_expiry??"" %>"></div>
+  <div><label for="<%= prefix %>licence">Vehicle licence (disc) expiry</label><input id="<%= prefix %>licence" name="licenceExpiry" type="date" value="<%= v.licence_expiry??"" %>"></div>
+  <div><label for="<%= prefix %>service-date">Next service date</label><input id="<%= prefix %>service-date" name="serviceDueDate" type="date" value="<%= v.service_due_date??"" %>"></div>
+  <div><label for="<%= prefix %>service-km">Next service at, km</label><input id="<%= prefix %>service-km" name="serviceDueKm" inputmode="numeric" maxlength="9" value="<%= v.service_due_km??"" %>"></div>
+</div>
+<p class="hint">Dates are optional, but anything left blank is not checked for expiry.</p>

@@ -24,6 +24,9 @@ const PERMISSIONS = {
   "enquiries.view": "Read customer enquiries and complaints",
   "enquiries.resolve": "Mark enquiries reviewed",
   "ads.manage": "Publish and hide advertisements",
+  "fleet.view": "See vehicles, fleet records and fleet warnings",
+  "fleet.manage": "Add vehicles, allocate drivers and keep fleet records",
+  "fleet.report": "Log fuel, odometer readings and issues for their own vehicle",
   "users.manage": "Create staff accounts and assign roles",
   "audit.view": "Read the audit log"
 }
@@ -33,23 +36,23 @@ const ALL_ISSUES = ["issues.delivery", "issues.hold", "issues.damage", "issues.c
 
 const ROLES = {
   director: { label: "Director", description: "Company-wide overview, financial summaries, reports and oversight.",
-    perms: ["parcels.view", "reports.view", "invoices.view", "enquiries.view", "audit.view"] },
+    perms: ["parcels.view", "reports.view", "invoices.view", "fleet.view", "enquiries.view", "audit.view"] },
   administrator: { label: "Administrator", description: "Staff accounts, permissions, website content and the audit log.",
     perms: ["parcels.view", "enquiries.view", "enquiries.resolve", "ads.manage", "users.manage", "audit.view"] },
   operations_manager: { label: "Operations Manager", description: "Courier operations, routes and service performance.",
-    perms: ["parcels.view", "reports.view", "invoices.view", "quotes.confirm", "assignments.manage", ...STAGE_WORK, ...ALL_ISSUES, "enquiries.view"] },
+    perms: ["parcels.view", "reports.view", "invoices.view", "fleet.view", "fleet.manage", "quotes.confirm", "assignments.manage", ...STAGE_WORK, ...ALL_ISSUES, "enquiries.view"] },
   branch_manager: { label: "Branch Manager", description: "Branch bookings, parcel records and local customer issues.",
     perms: ["parcels.view", "reports.view", "invoices.view", "quotes.confirm", "assignments.manage", ...STAGE_WORK, ...ALL_ISSUES, "enquiries.view", "enquiries.resolve"] },
   sorting_manager: { label: "Sorting Centre Manager", description: "Inbound scans, sorting, dispatch and exception handling.",
     perms: ["parcels.view", "stage.sort", "stage.transit", "issues.hold", "issues.damage", "issues.clear"] },
   finance: { label: "Finance Department", description: "Invoices, receipts, payment verification, balances and reconciliation.",
-    perms: ["parcels.view", "reports.view", "payments.verify", "invoices.view"] },
+    perms: ["parcels.view", "reports.view", "payments.verify", "invoices.view", "fleet.view"] },
   customer_service: { label: "Customer Service", description: "Customer enquiries, complaints, claims and shipment assistance.",
     perms: ["parcels.view", "invoices.view", "enquiries.view", "enquiries.resolve", "issues.damage"] },
   transport_manager: { label: "Transport Manager", description: "Vehicles, drivers, driver allocation and movement between hubs.",
-    perms: ["parcels.view", "assignments.manage", "stage.transit"] },
+    perms: ["parcels.view", "assignments.manage", "stage.transit", "fleet.view", "fleet.manage"] },
   driver: { label: "Driver", description: "Their assigned collections and deliveries, status updates and failed delivery reasons.",
-    perms: ["parcels.view_assigned", "stage.collect", "stage.transit", "stage.deliver", "issues.delivery"] },
+    perms: ["parcels.view_assigned", "fleet.report", "stage.collect", "stage.transit", "stage.deliver", "issues.delivery"] },
   warehouse: { label: "Warehouse Staff", description: "Receiving, scanning, sorting and storage.",
     perms: ["parcels.view", "stage.sort", "issues.hold", "issues.damage"] }
 }

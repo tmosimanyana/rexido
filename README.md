@@ -50,7 +50,7 @@ npm test
 - public/images/rexido-logo.webp and public/images/rexido-hero.webp: the supplied official-style Rexido artwork, preserved without cropping or editing. The hero displays the entire billboard and repeats its advertised phone, WhatsApp, email and location in selectable text. The artwork is promotional and does not independently establish ownership of the illustrated aircraft or van.
 - routes, controllers, models: separate request routes, application logic and data access.
 - data/rates.json: all 60 half-kilogram rows and three zone rates, transcribed from the provided Rexido Couriers domestic price list without changing values.
-- data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, enquiries, staff accounts (passwords stored as scrypt hashes), staff sessions and the audit log. Keep it private and backed up.
+- data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, enquiries, staff accounts (passwords stored as scrypt hashes), staff sessions, the audit log, invoices and receipts, proof-of-delivery photos and signatures, and fleet records. Keep it private and backed up.
 - utilities: input validation, CSRF protection and simple request limiting.
 - tests: end-to-end HTTP and model tests.
 
@@ -100,11 +100,19 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - Customers can open only their own invoices, receipts, addresses and previous bookings; anything else shows "not found".
 - Not built yet, because they need an email service: email verification, password reset by email and changing the email address. The sign-in page asks customers to contact Rexido if they forget their password. Corporate accounts (business rates, several users, monthly statements) are also not built yet.
 
-## 8. Advertisements
+## 8. Fleet records
+
+- /staff/fleet lists every vehicle (registration, type, status, driver, odometer, insurance, licence disc and next service), drivers' licence details, and a "Needs attention" list. That list shows anything expired, overdue or due within 30 days or 500 km, plus open issues reported by drivers and drivers with no licence expiry on file. The dashboard shows a one-line summary with a link.
+- Each vehicle has a log of fuel (litres and cost), services, repairs, inspections (pass or fail), odometer readings and reported issues. Odometer readings cannot go down or be dated in the future, and the page totals fuel and running costs since 1 January.
+- A driver has at most one vehicle. Allocating a vehicle to a driver who already has one moves them. Retiring a vehicle, removing someone's Driver role or deactivating their account releases their vehicle.
+- Who can do what: Transport and Operations Managers add and edit vehicles, allocate drivers, record anything, resolve issues and update driving licences. Directors and Finance can view the fleet. Drivers see only their own vehicle ("My vehicle"), where they can log fuel, odometer readings and problems. Every change is in the audit log.
+- Not built yet: fuel cards or receipts as photos, trip logs per job, and service intervals that reset automatically. After a service, set the next service date or kilometres on the vehicle.
+
+## 9. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 9. Orange Money: test mode versus real payments
+## 10. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -124,13 +132,13 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 10. Before going live
+## 11. Before going live
 
 The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 11. Visual and usability tests
+## 12. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 

@@ -1,0 +1,69 @@
+<%- include("_bar", {heading:"Fleet"}) %>
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<% const val=k=>typeof form[k]==="string"?form[k]:"" %>
+
+<section class="section" aria-labelledby="alerts-title">
+  <h2 id="alerts-title">Needs attention (<%= alerts.length %>)</h2>
+  <% if(!alerts.length){ %><p>Nothing is expired or due in the next 30 days or 500 km.</p><% }else{ %>
+  <ul class="clean-list fleet-alerts"><% for(const a of alerts){ %><li class="fleet-alert <%= a.level %>"><span class="status-tag <%= a.level==="overdue"?"closed":"" %>"><%= a.level==="overdue"?"Act now":"Due soon" %></span> <a href="<%= a.link %>"><%= a.text %></a></li><% } %></ul>
+  <% } %>
+</section>
+
+<section class="section" aria-labelledby="vehicles-title">
+  <h2 id="vehicles-title">Vehicles (<%= vehicles.length %>)</h2>
+  <% if(!vehicles.length){ %><p>No vehicles yet.<% if(can("fleet.manage")){ %> Add the first one below.<% } %></p><% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Vehicles</caption>
+      <thead><tr><th scope="col">Registration</th><th scope="col">Vehicle</th><th scope="col">Status</th><th scope="col">Driver</th><th scope="col">Odometer</th><th scope="col">Insurance</th><th scope="col">Licence disc</th><th scope="col">Next service</th></tr></thead>
+      <tbody><% for(const v of vehicles){ %><tr>
+        <td><a href="/staff/fleet/<%= v.id %>"><%= v.registration %></a></td>
+        <td><%= v.description %> <span class="hint">(<%= kinds[v.kind]||v.kind %><%= v.year?", "+v.year:"" %>)</span></td>
+        <td><%= statuses[v.status]||v.status %></td>
+        <td><%= v.driver_name||"–" %></td>
+        <td><%= v.odometer_km!==null?v.odometer_km.toLocaleString("en-GB")+" km":"–" %></td>
+        <td><%= v.insurance_expiry||"–" %></td>
+        <td><%= v.licence_expiry||"–" %></td>
+        <td><%= [v.service_due_date,v.service_due_km!==null?v.service_due_km.toLocaleString("en-GB")+" km":null].filter(Boolean).join(" or ")||"–" %></td>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+</section>
+
+<% if(can("fleet.manage")){ %>
+<section class="section" aria-labelledby="new-vehicle-title">
+  <form method="post" action="/staff/fleet" class="panel stack-form">
+    <h2 id="new-vehicle-title">Add a vehicle</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include("_vehicle-fields", {v:{registration:val("registration"),description:val("description"),kind:val("kind"),year:val("year"),status:val("status")||"active",insurance_expiry:val("insuranceExpiry"),licence_expiry:val("licenceExpiry"),service_due_date:val("serviceDueDate"),service_due_km:val("serviceDueKm")},prefix:"new-",withOdometer:true,odometer:val("odometerKm")}) %>
+    <button type="submit" class="button primary">Add vehicle</button>
+  </form>
+</section>
+<% } %>
+
+<section class="section" aria-labelledby="drivers">
+  <h2 id="drivers">Drivers' licences</h2>
+  <% if(!licences.length){ %><p>No active staff have the Driver role.</p><% }else{ %>
+  <div class="table-scroll">
+    <table class="rate-table audit-table">
+      <caption class="visually-hidden">Driving licences of active drivers</caption>
+      <thead><tr><th scope="col">Driver</th><th scope="col">Vehicle</th><th scope="col">Licence class</th><th scope="col">Expires</th><% if(can("fleet.manage")){ %><th scope="col">Update</th><% } %></tr></thead>
+      <tbody><% for(const d of licences){ %><tr>
+        <td><%= d.full_name %> <span class="hint">(<%= d.username %>)</span></td>
+        <td><%= d.registration||"–" %></td>
+        <td><%= d.licence_class||"–" %></td>
+        <td><%= d.expiry||"not on file" %></td>
+        <% if(can("fleet.manage")){ %><td>
+          <form method="post" action="/staff/fleet/drivers/<%= d.id %>/licence" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <label class="visually-hidden" for="lc-<%= d.id %>">Licence class for <%= d.full_name %></label><input id="lc-<%= d.id %>" name="licenceClass" maxlength="10" size="4" value="<%= d.licence_class||"" %>" placeholder="Class">
+            <label class="visually-hidden" for="le-<%= d.id %>">Licence expiry for <%= d.full_name %></label><input id="le-<%= d.id %>" name="licenceExpiry" type="date" required value="<%= d.expiry||"" %>">
+            <button type="submit" class="button secondary small">Save</button>
+          </form>
+        </td><% } %>
+      </tr><% } %></tbody>
+    </table>
+  </div>
+  <% } %>
+</section>

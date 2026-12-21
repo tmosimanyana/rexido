@@ -32,5 +32,15 @@ module.exports=function staffRoute(c){
   router.get("/invoices",c.need("invoices.view"),c.invoices)
   router.get("/invoices/:number",c.need("invoices.view"),c.invoice)
   router.get("/receipts/:number",c.need("invoices.view"),c.receipt)
+  router.get("/fleet",c.need("fleet.view"),c.fleet)
+  router.post("/fleet",c.need("fleet.manage"),c.addVehicle)
+  router.get("/fleet/mine",c.need("fleet.report"),c.myVehicle)
+  router.post("/fleet/drivers/:id(\\d+)/licence",c.need("fleet.manage"),c.setLicence)
+  // Vehicle pages: fleet.view, or a driver's own vehicle (checked in the handler).
+  router.get("/fleet/:id(\\d+)",c.vehicle)
+  router.post("/fleet/:id(\\d+)",c.need("fleet.manage"),c.updateVehicle)
+  router.post("/fleet/:id(\\d+)/allocate",c.need("fleet.manage"),c.allocateVehicle)
+  router.post("/fleet/:id(\\d+)/records",c.addRecord)
+  router.post("/fleet/:id(\\d+)/records/:record(\\d+)/resolve",c.need("fleet.manage"),c.resolveVehicleIssue)
   return router
 }

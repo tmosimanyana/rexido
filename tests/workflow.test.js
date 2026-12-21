@@ -509,3 +509,125 @@ test("customer accounts: register, book while signed in, saved addresses, own sh
     assert.equal((await alice.post("/staff/login",{username:"alice@example.test",password:"alice-new-password"})).status,401)
   } finally {await new Promise(resolve=>server.close(resolve));store.db.close()}
 })
+test("fleet records: vehicles, one vehicle per driver, odometer only goes up, alerts for expiry and service", ()=>{
+  const store=createStore(":memory:")
+  const today="2026-06-01"
+  const drv=store.createUser({username:"driver1",fullName:"Driver One",roles:["driver"],password:"driver-password-1"})
+  const drv2=store.createUser({username:"driver2",fullName:"Driver Two",roles:["driver"],password:"driver-password-2"})
+  const clerk=store.createUser({username:"clerk1",fullName:"Clerk One",roles:["customer_service"],password:"clerk-password-1"})
+  assert.throws(()=>store.addVehicle({registration:"",description:"Van",kind:"van"}),/registration/)
+  assert.throws(()=>store.addVehicle({registration:"B 1 AAA",description:"Van",kind:"boat"}),/vehicle type/)
+  assert.throws(()=>store.addVehicle({registration:"B 1 AAA",description:"Van",kind:"van",insuranceExpiry:"2026-02-30"}),/valid date/)
+  const van=store.addVehicle({registration:"b 1  aaa",description:"Toyota Quantum",kind:"van",odometerKm:"10,000",insuranceExpiry:"2026-06-20",licenceExpiry:"2026-05-01",serviceDueKm:"10400"})
+  assert.equal(van.registration,"B 1 AAA");assert.equal(van.odometer_km,10000)
+  assert.throws(()=>store.addVehicle({registration:"B 1 AAA",description:"Other",kind:"car"}),/already exists/)
+  const bakkie=store.addVehicle({registration:"B 2 BBB",description:"Isuzu D-Max",kind:"bakkie"})
+
+  // Only active drivers; one vehicle per driver (allocating moves them).
+  assert.throws(()=>store.allocateVehicle(van.id,clerk.id),/active driver/)
+  store.allocateVehicle(van.id,drv.id)
+  assert.equal(store.vehicleForDriver(drv.id).id,van.id)
+  store.allocateVehicle(bakkie.id,drv.id)
+  assert.equal(store.getVehicle(van.id).driver_id,null);assert.equal(store.vehicleForDriver(drv.id).id,bakkie.id)
+  // Retiring frees the driver; retired vehicles cannot be allocated and give no alerts.
+  store.allocateVehicle(van.id,drv2.id)
+  store.updateVehicle(bakkie.id,{registration:"B 2 BBB",description:"Isuzu D-Max",kind:"bakkie",status:"retired"})
+  assert.equal(store.vehicleForDriver(drv.id),null)
+  assert.throws(()=>store.allocateVehicle(bakkie.id,drv.id),/retired/)
+
+  // Log: drivers may only log fuel, odometer and issues; readings cannot go backwards or be in the future.
+  const opts={allowedKinds:["fuel","odometer","issue"],today}
+  assert.throws(()=>store.addRecord(van.id,{kind:"repair",recordDate:today,description:"Brakes"},drv2,opts),/Choose what/)
+  assert.throws(()=>store.addRecord(van.id,{kind:"odometer",recordDate:today,odometerKm:"9999"},drv2,opts),/cannot be lower/)
+  assert.throws(()=>store.addRecord(van.id,{kind:"odometer",recordDate:"2026-06-02",odometerKm:"10100"},drv2,opts),/future/)
+  assert.throws(()=>store.addRecord(van.id,{kind:"fuel",recordDate:today},drv2,opts),/Litres is required/)
+  assert.throws(()=>store.addRecord(van.id,{kind:"issue",recordDate:today},drv2,opts),/Describe/)
+  store.addRecord(van.id,{kind:"fuel",recordDate:today,litres:"45.5",cost:"700.50",odometerKm:"10150"},drv2,opts)
+  store.addRecord(van.id,{kind:"issue",recordDate:today,description:"Left mirror cracked"},drv2,opts)
+  assert.throws(()=>store.addRecord(van.id,{kind:"inspection",recordDate:today},drv2,{today}),/passed or failed/)
+  store.addRecord(van.id,{kind:"service",recordDate:today,cost:"1200",description:"Oil and filters"},clerk,{today})
+  assert.equal(store.getVehicle(van.id).odometer_km,10150)
+  const costs=store.vehicleCosts(van.id,"2026-01-01")
+  assert.deepEqual([costs.litres,costs.fuel_cents,costs.other_cents],[45.5,70050,120000])
+
+  // Alerts: expired disc, insurance soon, service within 500 km, open issue, missing driver licence.
+  store.setDriverLicence(drv2.id,{licenceClass:"c1",licenceExpiry:"2026-06-10"})
+  assert.throws(()=>store.setDriverLicence(clerk.id,{licenceExpiry:"2027-01-01"}),/Choose a driver/)
+  const alerts=store.fleetAlerts(today).map(a=>a.level+": "+a.text)
+  assert.ok(alerts.includes("overdue: B 1 AAA: vehicle licence expired on 2026-05-01"))
+  assert.ok(alerts.includes("soon: B 1 AAA: insurance expires in 19 days (2026-06-20)"))
+  assert.ok(alerts.includes("soon: B 1 AAA: service due in 250 km"))
+  assert.ok(alerts.includes("overdue: B 1 AAA: issue reported by driver2 – Left mirror cracked"))
+  assert.ok(alerts.includes("soon: Driver One: no driving licence expiry on file"))
+  assert.ok(alerts.includes("soon: Driver Two: driving licence expires in 9 days (2026-06-10)"))
+  assert.ok(!alerts.some(a=>a.includes("B 2 BBB")))
+  assert.equal(store.fleetAlerts(today)[0].level,"overdue")
+  const issue=store.listRecords(van.id).find(r=>r.kind==="issue")
+  store.resolveIssue(van.id,issue.id)
+  assert.throws(()=>store.resolveIssue(van.id,issue.id),/already resolved/)
+  assert.ok(!store.fleetAlerts(today).some(a=>a.text.includes("mirror")))
+
+  // Losing the Driver role or being deactivated frees the vehicle.
+  store.setRoles(drv2.id,["warehouse"])
+  assert.equal(store.getVehicle(van.id).driver_id,null)
+  store.allocateVehicle(van.id,drv.id)
+  store.setActive(drv.id,false,null)
+  assert.equal(store.getVehicle(van.id).driver_id,null)
+})
+
+test("fleet pages: managers manage, drivers see and log only their own vehicle, others are refused", async()=>{
+  const store=createStore(":memory:")
+  const {app}=createApp({store,paymentMode:"demo",adminPassword:"test-password-long"})
+  const server=app.listen(0,"127.0.0.1")
+  await new Promise(resolve=>server.on("listening",resolve))
+  const base="http://127.0.0.1:"+server.address().port
+  try {
+    for(const [username,roles] of [["transport1",["transport_manager"]],["finance1",["finance"]],["driver1",["driver"]],["driver2",["driver"]],["clerk1",["customer_service"]]])
+      store.createUser({username,fullName:username.replace(/\d/," ").trim(),roles,password:username+"-password-long",mustChange:false})
+    const signIn=async username=>{const c=client(base);await c.get("/staff/login");const r=await c.post("/staff/login",{username,password:username+"-password-long"});assert.equal(r.status,303);return c}
+    const tm=await signIn("transport1"),fin=await signIn("finance1"),d1=await signIn("driver1"),d2=await signIn("driver2"),clerk=await signIn("clerk1")
+
+    assert.match((await tm.get("/staff")).html,/href="\/staff\/fleet"/)
+    assert.equal((await clerk.get("/staff/fleet")).status,403)
+    assert.doesNotMatch((await clerk.get("/staff")).html,/staff\/fleet/)
+    assert.match((await tm.post("/staff/fleet",{registration:"B 9",description:"",kind:"van"})).html,/registration number|make and model/)
+    const added=await tm.post("/staff/fleet",{registration:"B 123 ABC",description:"Toyota Quantum",kind:"van",odometerKm:"5000",insuranceExpiry:inDays(-1)})
+    assert.equal(added.status,303)
+    const page=added.location, id=page.split("/").pop()
+    assert.match((await tm.get("/staff/fleet")).html,/B 123 ABC: insurance expired/)
+    assert.match((await tm.get("/staff")).html,/Fleet:<\/strong> 1 item needs action now/)
+
+    // Finance can view but not change.
+    assert.equal((await fin.get(page)).status,200)
+    assert.equal((await fin.post("/staff/fleet",{registration:"B 1 X",description:"x",kind:"car"})).status,403)
+    assert.equal((await fin.post(page+"/allocate",{driver:"1"})).status,403)
+
+    // Drivers: nothing allocated yet; then only their own vehicle and only driver entries.
+    assert.match((await d1.get("/staff/fleet/mine")).html,/No vehicle allocated/)
+    const driverId=store.listDrivers().find(d=>d.username==="driver1").id
+    assert.equal((await tm.post(page+"/allocate",{driver:String(driverId)})).status,303)
+    assert.equal((await d1.get("/staff/fleet/mine")).location,page)
+    assert.match((await d1.get("/staff")).html,/Your vehicle:<\/strong> B 123 ABC/)
+    const own=await d1.get(page)
+    assert.equal(own.status,200);assert.doesNotMatch(own.html,/value="repair"/);assert.doesNotMatch(own.html,/Vehicle details/)
+    assert.equal((await d2.get(page)).status,403)
+    assert.equal((await d2.post(page+"/records",{kind:"fuel",recordDate:inDays(0),litres:"10"})).status,403)
+    assert.equal((await d1.get("/staff/fleet")).status,403)
+    assert.match((await d1.post(page+"/records",{kind:"repair",recordDate:inDays(0),description:"Brakes"})).html,/Choose what you are recording/)
+    assert.match((await d1.post(page+"/records",{kind:"odometer",recordDate:inDays(0),odometerKm:"4000"})).html,/cannot be lower/)
+    assert.equal((await d1.post(page+"/records",{kind:"issue",recordDate:inDays(0),description:"Warning light on"})).status,303)
+    assert.equal((await d1.post(page+"/records/1/resolve",{})).status,403)
+    assert.equal((await tm.post(page+"/records/1/resolve",{})).status,303)
+    assert.equal((await tm.get("/staff/fleet/999")).status,404)
+    assert.equal((await tm.post("/staff/fleet/drivers/"+driverId+"/licence",{licenceClass:"C1",licenceExpiry:inDays(200)})).status,303)
+    assert.match((await tm.post("/staff/fleet/drivers/"+driverId+"/licence",{licenceExpiry:"tomorrow"})).html,/valid date/)
+    assert.match((await tm.get("/staff/fleet")).html,new RegExp(inDays(200)))
+    assert.equal((await tm.post(page,{registration:"B 123 ABC",description:"Toyota Quantum",kind:"van",status:"retired"})).status,303)
+    assert.equal(store.getVehicle(id).driver_id,null)
+    assert.match((await d1.get("/staff/fleet/mine")).html,/No vehicle allocated/)
+
+    const actions=store.listAudit().map(a=>a.action)
+    for(const a of ["Vehicle added","Vehicle updated","Driving licence updated","Vehicle allocated","Fleet record added","Vehicle issue resolved"]) assert.ok(actions.includes(a),a)
+    assert.ok(id)
+  } finally { server.close() }
+})

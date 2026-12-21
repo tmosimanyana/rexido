@@ -46,8 +46,11 @@ function attachUsers(db, { run, get, all, tx, stamp }) {
   const getUser = id => withRoles(get("SELECT * FROM staff_users WHERE id=?", Number(id)))
   const listUsers = () => all("SELECT * FROM staff_users ORDER BY active DESC, username").map(withRoles)
   const countUsers = () => get("SELECT COUNT(*) AS n FROM staff_users").n
-  // Unassigns a driver's parcels so managers can give them to someone else. Returns how many.
-  const releaseJobs = id => Number(run("UPDATE parcels SET assigned_driver_id=NULL WHERE assigned_driver_id=?", id).changes)
+  // Unassigns a driver's parcels (returns how many) and frees their allocated vehicle, so managers can reassign them.
+  const releaseJobs = id => {
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vehicles'").get()) run("UPDATE vehicles SET driver_id=NULL WHERE driver_id=?", id)
+    return Number(run("UPDATE parcels SET assigned_driver_id=NULL WHERE assigned_driver_id=?", id).changes)
+  }
   const activeAdmins = () => all("SELECT u.id FROM staff_users u JOIN staff_roles r ON r.user_id=u.id WHERE u.active=1 AND r.role='administrator'").map(r => r.id)
 
   function createUser({ username, fullName, roles, password, mustChange = true }) {

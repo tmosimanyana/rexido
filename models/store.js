@@ -6,6 +6,7 @@ const { quote } = require("./rates")
 const { attachUsers } = require("./users")
 const { attachBilling } = require("./billing")
 const { attachCustomers } = require("./customers")
+const { attachFleet } = require("./fleet")
 
 // Main parcel journey. Indexes 0-2 are the booking and payment steps; 3 onward follow the parcel itself.
 const STAGES = ["Booking received", "Awaiting payment", "Ready for collection", "Parcel collected", "Received at sorting centre", "Sorted and dispatched", "In transit", "Received at destination hub", "Out for delivery", "Delivered"]
@@ -288,8 +289,9 @@ function createStore(file = process.env.DB_PATH || path.join(__dirname, "../data
   }
   const users = attachUsers(db, { run, get, all, tx, stamp })
   const customers = attachCustomers(db, { run, get, all, tx, stamp })
+  const fleet = attachFleet(db, { run, get, all, tx, stamp })
   // Only the read functions are exposed; documents are issued by the parcel and payment steps above.
   const { issueInvoice, issueReceipt, voidUnpaidInvoice, backfill, ...billingQueries } = billing
-  return {db,...users,...customers,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,deliver,getDelivery,getDeliveryImage,RELATIONSHIPS,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
+  return {db,...users,...customers,...fleet,...billingQueries,createParcel,findParcel,publicParcel,confirmQuote,submitPayment,verifyPayment,progress,recordIssue,clearIssue,deliver,getDelivery,getDeliveryImage,RELATIONSHIPS,summary,listDrivers,assignDriver,listParcels,activeAds,listAds,createAd,toggleAd,createInquiry,listInquiries,resolveInquiry}
 }
 module.exports = { createStore, STAGES, EXCEPTIONS, OUTCOMES, COLLECTED }

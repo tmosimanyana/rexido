@@ -5,6 +5,12 @@
 <% if(sections.length>1){ %><nav class="dashboard-nav" aria-label="Dashboard sections"><% for(const [id,label] of sections){ %><a href="#<%= id %>"><%= label %></a><% } %></nav><% } %>
 <script src="/js/pod.js" defer></script>
 <% if(!sections.length){ %><p class="notice">Your role has no dashboard sections yet. Ask an administrator if you need access.</p><% } %>
+<% if(fleetAlerts.length){ const overdue=fleetAlerts.filter(a=>a.level==="overdue").length %>
+<p class="notice"><strong>Fleet:</strong> <%= overdue %> item<%= overdue===1?"":"s" %> need<%= overdue===1?"s":"" %> action now and <%= fleetAlerts.length-overdue %> <%= fleetAlerts.length-overdue===1?"is":"are" %> due soon. <a href="/staff/fleet">Open the fleet page</a>.</p>
+<% } %>
+<% if(myVehicle){ %>
+<p class="notice"><strong>Your vehicle:</strong> <%= myVehicle.registration %> – <%= myVehicle.description %>. <a href="/staff/fleet/<%= myVehicle.id %>">Log fuel, mileage or a problem</a>.</p>
+<% } %>
 
 <% if(summary){ %>
 <section class="section" aria-labelledby="overview"><h2 id="overview">Overview</h2>

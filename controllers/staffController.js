@@ -1,4 +1,5 @@
-const {field}=require("../utilities/security")
+const {field,botswanaDate}=require("../utilities/security")
+const {VEHICLE_KINDS,VEHICLE_STATUS,RECORD_KINDS,DRIVER_RECORD_KINDS}=require("../models/fleet")
 const {temporaryPassword,MIN_LENGTH}=require("../utilities/passwords")
 const {ROLES,PERMISSIONS,STAGE_PERMISSION,ISSUE_PERMISSION}=require("../models/roles")
 const {parseImageDataUrl}=require("../utilities/images")
@@ -52,6 +53,8 @@ function makeStaff(store,config) {
       ads:can("ads.manage")?store.listAds():[],
       inquiries:can("enquiries.view")?store.listInquiries():[],
       stagePermission:STAGE_PERMISSION,issuePermission:ISSUE_PERMISSION,
+      fleetAlerts:can("fleet.view")?store.fleetAlerts(botswanaDate()):[],
+      myVehicle:can("fleet.report")?store.vehicleForDriver(req.staff.id):null,
       mode:config.paymentMode,error})
   }
   // Runs a staff action, records it in the audit log, and returns to the dashboard (or shows the error there).
@@ -67,6 +70,34 @@ function makeStaff(store,config) {
   function userAction(req,res,fn) {
     try { const notice=fn(); return notice?usersPage(req,res,{notice,status:200}):res.redirect(303,"/staff/users") }
     catch(e) { return usersPage(req,res,{error:e.message,status:400}) }
+  }
+  // Fleet: managers see every vehicle; a driver with fleet.report sees only the vehicle allocated to them.
+  const fleetLabels={kinds:VEHICLE_KINDS,statuses:VEHICLE_STATUS,recordKinds:RECORD_KINDS}
+  function fleetPage(req,res,{error=null,form={},status=200}={}) {
+    res.status(status).render("staff/fleet",{title:"Fleet",vehicles:store.listVehicles(),alerts:store.fleetAlerts(botswanaDate()),
+      licences:store.listDriverLicences(),...fleetLabels,error,form})
+  }
+  function vehicleAccess(req) {
+    const v=store.getVehicle(req.params.id)
+    if(!v) return null
+    if(req.staff.perms.has("fleet.view")) return v
+    if(req.staff.perms.has("fleet.report") && v.driver_id===req.staff.id) return v
+    throw new Forbidden()
+  }
+  function vehiclePage(req,res,v,{error=null,form={},status=200}={}) {
+    const today=botswanaDate(), manage=req.staff.perms.has("fleet.manage")
+    const yearStart=today.slice(0,4)+"-01-01"
+    res.status(status).render("staff/vehicle",{title:"Vehicle "+v.registration,vehicle:v,records:store.listRecords(v.id),
+      costs:store.vehicleCosts(v.id,yearStart),costsSince:yearStart,today,manage,
+      drivers:manage?store.listDrivers():[],
+      logKinds:manage?Object.keys(RECORD_KINDS):DRIVER_RECORD_KINDS,...fleetLabels,error,form})
+  }
+  function vehicleAction(req,res,next,fn) {
+    let v
+    try { v=vehicleAccess(req) } catch(e) { return forbidden(res) }
+    if(!v) return next()
+    try { fn(v); return res.redirect(303,"/staff/fleet/"+v.id) }
+    catch(e) { return e.status===403 ? forbidden(res) : vehiclePage(req,res,store.getVehicle(v.id),{error:e.message,form:req.body,status:400}) }
   }
   const targetUser=req=>{const u=store.getUser(req.params.id);if(!u)throw new Error("Staff member not found.");return u}
 
@@ -189,6 +220,49 @@ function makeStaff(store,config) {
       if(!receipt) return next()
       res.render("staff/receipt",{title:"Receipt "+receipt.number,receipt})
     },
+    fleet(req,res){fleetPage(req,res)},
+    myVehicle(req,res){
+      const v=store.vehicleForDriver(req.staff.id)
+      if(v) return res.redirect(303,"/staff/fleet/"+v.id)
+      res.render("message",{title:"My vehicle",heading:"No vehicle allocated",message:"No vehicle is allocated to you at the moment. Ask the Transport Manager.",link:"/staff",linkText:"Back to dashboard"})
+    },
+    addVehicle(req,res){
+      try { const v=store.addVehicle(req.body);log(req,"Vehicle added",v.registration,VEHICLE_KINDS[v.kind]+", "+v.description);res.redirect(303,"/staff/fleet/"+v.id) }
+      catch(e) { fleetPage(req,res,{error:e.message,form:req.body,status:400}) }
+    },
+    setLicence(req,res){
+      try {
+        store.setDriverLicence(req.params.id,req.body)
+        const u=store.getUser(req.params.id)
+        log(req,"Driving licence updated",u.username,"Expires "+str(req.body.licenceExpiry).trim())
+        res.redirect(303,"/staff/fleet#drivers")
+      } catch(e) { fleetPage(req,res,{error:e.message,status:400}) }
+    },
+    vehicle(req,res,next){
+      let v
+      try { v=vehicleAccess(req) } catch(e) { return forbidden(res) }
+      if(!v) return next()
+      vehiclePage(req,res,v)
+    },
+    updateVehicle(req,res,next){vehicleAction(req,res,next,v=>{
+      const after=store.updateVehicle(v.id,req.body)
+      log(req,"Vehicle updated",after.registration,VEHICLE_STATUS[after.status]+(v.driver_id&&!after.driver_id?"; driver released":""))
+    })},
+    allocateVehicle(req,res,next){vehicleAction(req,res,next,v=>{
+      const {driver}=store.allocateVehicle(v.id,str(req.body.driver))
+      log(req,driver?"Vehicle allocated":"Vehicle released",v.registration,driver?driver.full_name+" ("+driver.username+")":"")
+    })},
+    addRecord(req,res,next){vehicleAction(req,res,next,v=>{
+      const manage=req.staff.perms.has("fleet.manage")
+      if(!manage && !req.staff.perms.has("fleet.report")) throw new Forbidden()
+      const {record}=store.addRecord(v.id,req.body,req.staff,{allowedKinds:manage?Object.keys(RECORD_KINDS):DRIVER_RECORD_KINDS,today:botswanaDate()})
+      log(req,"Fleet record added",v.registration,RECORD_KINDS[record.kind]+" on "+record.record_date+(record.odometer_km!==null?"; "+record.odometer_km+" km":""))
+    })},
+    resolveVehicleIssue(req,res,next){vehicleAction(req,res,next,v=>{
+      check(req,"fleet.manage")
+      store.resolveIssue(v.id,req.params.record)
+      log(req,"Vehicle issue resolved",v.registration,"Record #"+Number(req.params.record))
+    })},
     roles(req,res){res.render("staff/roles",{title:"Roles and permissions",roles:ROLES,permissions:PERMISSIONS})}
   }
 }
