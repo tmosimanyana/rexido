@@ -6,6 +6,7 @@
 <nav class="dashboard-nav" aria-label="Staff pages">
   <a href="/staff" <% if(path==="/staff"||path==="/staff/"){ %>aria-current="page"<% } %>>Dashboard</a>
   <% if(can("users.manage")){ %><a href="/staff/users" <% if(path==="/staff/users"){ %>aria-current="page"<% } %>>Staff accounts</a><% } %>
+  <% if(can("reports.view")){ %><a href="/staff/reports" <% if(path.startsWith("/staff/reports")){ %>aria-current="page"<% } %>>Reports</a><% } %>
   <% if(can("invoices.view")){ %><a href="/staff/invoices" <% if(path.startsWith("/staff/invoices")){ %>aria-current="page"<% } %>>Invoices</a><% } %>
   <% if(can("fleet.view")){ %><a href="/staff/fleet" <% if(path.startsWith("/staff/fleet")){ %>aria-current="page"<% } %>>Fleet</a><% }else if(can("fleet.report")){ %><a href="/staff/fleet/mine" <% if(path.startsWith("/staff/fleet")){ %>aria-current="page"<% } %>>My vehicle</a><% } %>
   <% if(can("audit.view")){ %><a href="/staff/audit" <% if(path==="/staff/audit"){ %>aria-current="page"<% } %>>Audit log</a><% } %>

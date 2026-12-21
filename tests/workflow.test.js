@@ -631,3 +631,80 @@ test("fleet pages: managers manage, drivers see and log only their own vehicle, 
     assert.ok(id)
   } finally { server.close() }
 })
+test("reports: date ranges in Botswana time, bookings, problems, deliveries per person, money and safe CSV", ()=>{
+  const {parseRange,toCsv}=require("../models/reports")
+  // Ranges: presets, the default, and rejected input.
+  assert.deepEqual([parseRange({range:"last_month"},"2026-01-15").from,parseRange({range:"last_month"},"2026-01-15").to],["2025-12-01","2025-12-31"])
+  assert.deepEqual([parseRange({},"2026-03-09").from,parseRange({},"2026-03-09").to],["2026-03-01","2026-03-09"])
+  assert.match(parseRange({from:"2026-02-30",to:"2026-03-01"},"2026-03-09").error,/both dates/)
+  assert.match(parseRange({from:"2026-03-02",to:"2026-03-01"},"2026-03-09").error,/on or before/)
+  assert.match(parseRange({from:"2023-01-01",to:"2026-03-01"},"2026-03-09").error,/two years/)
+  assert.equal(parseRange({from:"2026-01-01",to:"2026-01-31"},"2026-03-09").error,null)
+  assert.equal(toCsv(["a"],[["=HYPERLINK(1)"],['say "hi"'],[null]]),'"a"\r\n"\'=HYPERLINK(1)"\r\n"say ""hi"""\r\n""\r\n')
+
+  const store=createStore(":memory:")
+  try{
+    const drv=store.createUser({username:"drv",fullName:"Driver One",roles:["driver"],password:"a-long-password-2"})
+    const paid=zone=>{const p=store.createParcel(sample);store.confirmQuote(p.code,zone);store.submitPayment(p.code,"","demo");return p}
+    const a=paid(1),b=paid(2),c=paid(2)
+    store.assignDriver(a.code,drv.id);store.progress(a.code,"demo");store.audit(drv,"Status updated",a.code,"Parcel collected")
+    for(let i=0;i<5;i++)store.progress(a.code,"demo")
+    store.assignDriver(a.code,drv.id);store.deliver(a.code,"demo",{receivedBy:"Gran",relationship:"recipient",recordedBy:drv})
+    store.progress(b.code,"demo");store.recordIssue(b.code,"damage")
+    store.recordIssue(c.code,"cancelled")
+    // Booked at 23:30 UTC on 31 May = 01:30 on 1 June in Botswana.
+    const d=store.createParcel(sample);store.db.prepare("UPDATE parcels SET created_at='2026-05-31T23:30:00.000Z' WHERE code=?").run(d.code)
+    const e=store.createParcel(sample);store.db.prepare("UPDATE parcels SET created_at='2026-05-31T21:30:00.000Z' WHERE code=?").run(e.code)
+    assert.deepEqual(store.reportRows({from:"2026-06-01",to:"2026-06-01"}).map(r=>r.code),[d.code])
+    assert.deepEqual(store.reportRows({from:"2026-05-31",to:"2026-05-31"}).map(r=>r.code),[e.code])
+
+    const today=botswanaDate(), r=store.report({from:today,to:today})
+    assert.equal(r.bookings.n,3)
+    const price=z=>store.findParcel(z.code).amount_cents
+    assert.equal(r.bookings.value_cents,price(a)+price(b))                         // cancelled parcels have no value
+    assert.deepEqual(r.byZone.map(z=>[z.zone,z.n]),[[1,1],[2,2]])
+    assert.deepEqual([r.byStatus["Delivered"],r.byStatus["Parcel collected"],r.byStatus["Cancelled shipment"]],[1,1,1])
+    assert.deepEqual(r.openIssues,[{label:"Parcel under damage investigation",n:1}])
+    assert.deepEqual(r.problems.map(p=>p.label).sort(),["Cancelled shipment","Parcel under damage investigation"])
+    assert.equal(r.deliveries.n,1);assert.deepEqual(r.deliveryTimes.map(t=>[t.bucket,t.n]),[["Same day",1]])
+    assert.deepEqual(r.staffWork,[{name:"Driver One",username:"drv",collections:1,deliveries:1,openJobs:0}])
+    assert.equal(r.money.length,1);assert.equal(r.money[0].invoices,3)            // c was paid before cancelling, so its invoice stands
+    assert.equal(r.money[0].received_cents,0)                                     // demo receipts are test money
+    const rows=store.reportRows({from:today,to:today})
+    assert.equal(rows.length,3)
+    assert.equal(rows.find(x=>x.code===a.code).driver,null)                        // the job ended at delivery
+    assert.equal(rows.find(x=>x.code===a.code).delivered,today)
+    assert.equal(rows.find(x=>x.code===b.code).exception,"Parcel under damage investigation")
+    assert.ok(!JSON.stringify(rows).includes(sample.senderName)&&!JSON.stringify(rows).includes(sample.recipientPhone))
+  } finally {store.db.close()}
+})
+
+test("reports page: managers see it and can download the CSV; other roles are refused", async()=>{
+  const store=createStore(":memory:")
+  const {app}=createApp({store,paymentMode:"demo",adminPassword:"test-password-long"})
+  const server=app.listen(0,"127.0.0.1")
+  await new Promise(resolve=>server.on("listening",resolve))
+  const base="http://127.0.0.1:"+server.address().port
+  try {
+    for(const [username,roles] of [["director1",["director"]],["driver1",["driver"]]])
+      store.createUser({username,fullName:username,roles,password:username+"-password-long",mustChange:false})
+    const signIn=async username=>{const c=client(base);await c.get("/staff/login");await c.post("/staff/login",{username,password:username+"-password-long"});return c}
+    const boss=await signIn("director1"),drv=await signIn("driver1")
+    const p=store.createParcel({...sample,senderName:"=Formula Sender"});store.confirmQuote(p.code,3)
+
+    assert.match((await boss.get("/staff")).html,/href="\/staff\/reports"/)
+    const page=await boss.get("/staff/reports?range=days30")
+    assert.equal(page.status,200);assert.match(page.html,/Last 30 days/);assert.match(page.html,/Zone 3/);assert.match(page.html,/Fleet costs/)
+    assert.match((await boss.get("/staff/reports?from=2026-05-02&to=2026-05-01")).html,/on or before/)
+    const csv=await fetch(base+"/staff/reports.csv?from="+inDays(-1)+"&to="+inDays(0),{headers:{Cookie:Object.entries(boss.jar).map(([k,v])=>k+"="+v).join("; ")}})
+    assert.equal(csv.status,200);assert.match(csv.headers.get("content-type"),/text\/csv/);assert.match(csv.headers.get("content-disposition"),/attachment; filename="rexido-parcels-/)
+    const bytes=Buffer.from(await csv.arrayBuffer()), text=bytes.toString("utf8")
+    assert.deepEqual([...bytes.subarray(0,3)],[0xef,0xbb,0xbf]);assert.match(text,/^\ufeff"Tracking number"/);assert.ok(text.includes(p.code));assert.ok(!text.includes("Formula Sender"))
+    assert.equal((await boss.get("/staff/reports.csv?from=bad&to=bad")).status,400)
+    assert.ok(store.listAudit().some(a=>a.action==="Report downloaded"))
+
+    assert.equal((await drv.get("/staff/reports")).status,403)
+    assert.equal((await drv.get("/staff/reports.csv")).status,403)
+    assert.doesNotMatch((await drv.get("/staff")).html,/staff\/reports/)
+  } finally { server.close() }
+})

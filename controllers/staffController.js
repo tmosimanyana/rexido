@@ -1,5 +1,6 @@
 const {field,botswanaDate}=require("../utilities/security")
 const {VEHICLE_KINDS,VEHICLE_STATUS,RECORD_KINDS,DRIVER_RECORD_KINDS}=require("../models/fleet")
+const {parseRange,presets,toCsv}=require("../models/reports")
 const {temporaryPassword,MIN_LENGTH}=require("../utilities/passwords")
 const {ROLES,PERMISSIONS,STAGE_PERMISSION,ISSUE_PERMISSION}=require("../models/roles")
 const {parseImageDataUrl}=require("../utilities/images")
@@ -219,6 +220,18 @@ function makeStaff(store,config) {
       const receipt=store.getReceipt(req.params.number)
       if(!receipt) return next()
       res.render("staff/receipt",{title:"Receipt "+receipt.number,receipt})
+    },
+    reports(req,res){
+      const today=botswanaDate(), range=parseRange(req.query,today)
+      res.status(range.error?400:200).render("staff/reports",{title:"Reports",range,presets:presets(today),today,report:store.report(range)})
+    },
+    reportsCsv(req,res){
+      const range=parseRange(req.query,botswanaDate())
+      if(range.error) return res.status(400).type("text/plain").send(range.error)
+      const rows=store.reportRows(range).map(r=>[r.code,r.booked,r.zone,r.kg,r.billable_kg,(r.amount_cents/100).toFixed(2),r.status,r.payment_state,r.exception,r.driver,r.invoice,r.invoice_status,r.delivered])
+      log(req,"Report downloaded","Parcels "+range.from+" to "+range.to,rows.length+" row(s)")
+      res.set({"Content-Type":"text/csv; charset=utf-8","Content-Disposition":`attachment; filename="rexido-parcels-${range.from}-to-${range.to}.csv"`})
+        .send("\ufeff"+toCsv(["Tracking number","Booked","Zone","Actual kg","Charged kg","Price (BWP)","Status","Payment","Open issue","Driver","Invoice","Invoice status","Delivered"],rows))
     },
     fleet(req,res){fleetPage(req,res)},
     myVehicle(req,res){

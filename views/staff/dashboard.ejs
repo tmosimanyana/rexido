@@ -22,6 +22,7 @@
     <div class="stat"><strong><%= money(summary.verifiedCents) %></strong><span>Verified payments</span></div>
     <div class="stat"><strong><%= summary.openEnquiries %></strong><span>Enquiries to review</span></div>
   </div>
+  <p><a href="/staff/reports">Open reports</a> for bookings by zone, deliveries per driver, money by month and a spreadsheet download.</p>
   <details class="rate-details"><summary>Parcels by status</summary>
     <table class="rate-table"><thead><tr><th scope="col">Status</th><th scope="col">Parcels</th></tr></thead><tbody>
       <% for(const s of [...stages,...Object.values(issueLabels).filter(l=>l==="Returned to sender"||l==="Cancelled shipment")]){ %><tr><th scope="row"><%= s %></th><td><%= summary.byStatus[s] || 0 %></td></tr><% } %>

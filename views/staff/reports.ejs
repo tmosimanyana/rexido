@@ -1,0 +1,107 @@
+<%- include("_bar", {heading:"Reports"}) %>
+<% const r=report, pct=(n,t)=>t?Math.round(n*100/t)+"%":"–", num=n=>Number(n).toLocaleString("en-GB",{maximumFractionDigits:1}) %>
+<% if(range.error){ %><p class="error" role="alert"><%= range.error %> Showing this month instead.</p><% } %>
+
+<section class="section" aria-labelledby="range-title">
+  <h2 id="range-title"><%= range.label %> <span class="hint">(<%= range.from %> to <%= range.to %>, Botswana time)</span></h2>
+  <nav class="filter-links" aria-label="Report period"><% for(const [key,p] of Object.entries(presets)){ %><a href="/staff/reports?range=<%= key %>" <% if(range.key===key){ %>aria-current="page"<% } %>><%= p.label %></a><% } %></nav>
+  <form method="get" action="/staff/reports" class="inline-form report-range">
+    <label for="from">From</label><input id="from" name="from" type="date" required max="<%= today %>" value="<%= range.from %>">
+    <label for="to">To</label><input id="to" name="to" type="date" required value="<%= range.to %>">
+    <button type="submit" class="button secondary small">Show</button>
+  </form>
+  <p><a class="button secondary small" href="/staff/reports.csv?from=<%= range.from %>&amp;to=<%= range.to %>" download>Download parcels as a spreadsheet (CSV)</a>
+    <span class="hint">Tracking numbers, dates, zones, weights, prices, statuses and drivers. No customer names, phone numbers or addresses.</span></p>
+</section>
+
+<section class="section" aria-labelledby="bookings-title">
+  <h2 id="bookings-title">Bookings</h2>
+  <div class="stat-grid">
+    <div class="stat"><strong><%= r.bookings.n %></strong><span>Parcels booked</span></div>
+    <div class="stat"><strong><%= num(r.bookings.billable_kg) %> kg</strong><span>Charged weight</span></div>
+    <div class="stat"><strong><%= money(r.bookings.value_cents) %></strong><span>Booked value (excluding cancelled)</span></div>
+    <div class="stat"><strong><%= r.deliveries.n %></strong><span>Delivered in this period</span></div>
+    <div class="stat"><strong><%= r.deliveries.avg_days===null?"–":num(r.deliveries.avg_days)+" days" %></strong><span>Average time from booking to delivery</span></div>
+  </div>
+  <% if(!r.bookings.n){ %><p>No parcels were booked in this period.</p><% }else{ %>
+  <div class="report-grid">
+    <div class="table-scroll"><table class="rate-table">
+      <caption>By zone</caption>
+      <thead><tr><th scope="col">Zone</th><th scope="col">Parcels</th><th scope="col">Share</th><th scope="col">Charged kg</th><th scope="col">Value</th></tr></thead>
+      <tbody><% for(const z of r.byZone){ %><tr><th scope="row">Zone <%= z.zone %></th><td><%= z.n %></td><td><%= pct(z.n,r.bookings.n) %></td><td><%= num(z.billable_kg) %></td><td><%= money(z.value_cents) %></td></tr><% } %></tbody>
+    </table></div>
+    <div class="table-scroll"><table class="rate-table">
+      <caption>Where those parcels are now</caption>
+      <thead><tr><th scope="col">Status</th><th scope="col">Parcels</th><th scope="col">Share</th></tr></thead>
+      <tbody><% for(const s of [...stages,"Returned to sender","Cancelled shipment"]){ if(!r.byStatus[s]) continue %><tr><th scope="row"><%= s %></th><td><%= r.byStatus[s] %></td><td><%= pct(r.byStatus[s],r.bookings.n) %></td></tr><% } %></tbody>
+    </table></div>
+  </div>
+  <details class="rate-details"><summary>Bookings per day</summary>
+    <table class="rate-table"><thead><tr><th scope="col">Date</th><th scope="col">Parcels</th></tr></thead>
+      <tbody><% for(const d of r.byDay){ %><tr><th scope="row"><%= d.day %></th><td><%= d.n %></td></tr><% } %></tbody></table>
+  </details>
+  <% } %>
+</section>
+
+<section class="section" aria-labelledby="problems-title">
+  <h2 id="problems-title">Problems and returns</h2>
+  <% if(!r.problems.length && !r.openIssues.length){ %><p>No problems were recorded in this period.</p><% } %>
+  <div class="report-grid">
+    <% if(r.problems.length){ %><div class="table-scroll"><table class="rate-table">
+      <caption>Recorded in this period</caption>
+      <thead><tr><th scope="col">Problem or outcome</th><th scope="col">Times</th></tr></thead>
+      <tbody><% for(const p of r.problems){ %><tr><th scope="row"><%= p.label %></th><td><%= p.n %></td></tr><% } %></tbody>
+    </table></div><% } %>
+    <% if(r.openIssues.length){ %><div class="table-scroll"><table class="rate-table">
+      <caption>Still open (parcels booked in this period)</caption>
+      <thead><tr><th scope="col">Problem</th><th scope="col">Parcels</th></tr></thead>
+      <tbody><% for(const p of r.openIssues){ %><tr><th scope="row"><%= p.label %></th><td><%= p.n %></td></tr><% } %></tbody>
+    </table></div><% } %>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="delivery-title">
+  <h2 id="delivery-title">Deliveries and drivers</h2>
+  <div class="report-grid">
+    <% if(r.deliveryTimes.length){ %><div class="table-scroll"><table class="rate-table">
+      <caption>Time from booking to delivery</caption>
+      <thead><tr><th scope="col">Delivered</th><th scope="col">Parcels</th><th scope="col">Share</th></tr></thead>
+      <tbody><% for(const b of ["Same day","Next day","2–3 days","4–7 days","More than 7 days"]){ const t=r.deliveryTimes.find(x=>x.bucket===b); if(!t) continue %><tr><th scope="row"><%= b %></th><td><%= t.n %></td><td><%= pct(t.n,r.deliveries.n) %></td></tr><% } %></tbody>
+    </table></div><% } %>
+    <% if(r.staffWork.length){ %><div class="table-scroll"><table class="rate-table">
+      <caption>Work per person</caption>
+      <thead><tr><th scope="col">Staff member</th><th scope="col">Collections</th><th scope="col">Deliveries</th><th scope="col">Jobs assigned now</th></tr></thead>
+      <tbody><% for(const s of r.staffWork){ %><tr><th scope="row"><%= s.name %> <span class="hint">(<%= s.username %>)</span></th><td><%= s.collections %></td><td><%= s.deliveries %></td><td><%= s.openJobs %></td></tr><% } %></tbody>
+    </table></div><% }else{ %><p>No collections or deliveries were recorded in this period, and no drivers have jobs.</p><% } %>
+  </div>
+  <p class="hint">Collections and deliveries are credited to the staff member who recorded them. "Jobs assigned now" is today's figure, not for the period.</p>
+</section>
+
+<% if(can("invoices.view")){ %>
+<section class="section" aria-labelledby="money-title">
+  <h2 id="money-title">Money</h2>
+  <% if(!r.money.length){ %><p>No invoices or receipts in this period.</p><% }else{ const ti=r.money.reduce((t,m)=>t+m.invoiced_cents,0), tr=r.money.reduce((t,m)=>t+m.received_cents,0) %>
+  <div class="table-scroll"><table class="rate-table">
+    <caption class="visually-hidden">Invoiced and received by month</caption>
+    <thead><tr><th scope="col">Month</th><th scope="col">Invoices</th><th scope="col">Invoiced</th><th scope="col">Receipts</th><th scope="col">Received</th></tr></thead>
+    <tbody><% for(const m of r.money){ %><tr><th scope="row"><%= m.month %></th><td><%= m.invoices %></td><td><%= money(m.invoiced_cents) %></td><td><%= m.receipts %></td><td><%= money(m.received_cents) %></td></tr><% } %></tbody>
+    <tfoot><tr><th scope="row">Total</th><td></td><td><%= money(ti) %></td><td></td><td><%= money(tr) %></td></tr></tfoot>
+  </table></div>
+  <% } %>
+  <p>Outstanding today: <strong><%= money(r.outstanding.c) %></strong> on <%= r.outstanding.n %> unpaid invoice<%= r.outstanding.n===1?"":"s" %>. <a href="/staff/invoices?status=unpaid">See unpaid invoices</a>.</p>
+  <p class="hint">Void invoices and test-mode receipts are not counted. VAT is not shown separately until Rexido confirms its VAT registration.</p>
+</section>
+<% } %>
+
+<% if(can("fleet.view")){ %>
+<section class="section" aria-labelledby="fleet-title">
+  <h2 id="fleet-title">Fleet costs</h2>
+  <% if(!r.fleet.length){ %><p>No fleet records in this period.</p><% }else{ %>
+  <div class="table-scroll"><table class="rate-table">
+    <caption class="visually-hidden">Fleet costs by vehicle</caption>
+    <thead><tr><th scope="col">Vehicle</th><th scope="col">Fuel (litres)</th><th scope="col">Fuel cost</th><th scope="col">Service, repairs and inspections</th><th scope="col">Total</th></tr></thead>
+    <tbody><% for(const v of r.fleet){ %><tr><th scope="row"><a href="/staff/fleet/<%= v.id %>"><%= v.registration %></a> <span class="hint"><%= v.description %></span></th><td><%= num(v.litres) %></td><td><%= money(v.fuel_cents) %></td><td><%= money(v.other_cents) %></td><td><%= money(v.fuel_cents+v.other_cents) %></td></tr><% } %></tbody>
+  </table></div>
+  <% } %>
+</section>
+<% } %>

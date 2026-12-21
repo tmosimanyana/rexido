@@ -288,3 +288,7 @@ h2.h3 { font-size: 1.125rem; }
 .inline-form input { width: auto; min-width: 0; }
 .fleet-alerts { list-style: none; padding-left: 0; }
 .fleet-alerts li { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.report-grid caption { font-weight: 700; }
+.report-range { margin: .75rem 0; }
+.report-range input { max-width: 11rem; }

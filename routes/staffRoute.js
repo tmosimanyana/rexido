@@ -32,6 +32,8 @@ module.exports=function staffRoute(c){
   router.get("/invoices",c.need("invoices.view"),c.invoices)
   router.get("/invoices/:number",c.need("invoices.view"),c.invoice)
   router.get("/receipts/:number",c.need("invoices.view"),c.receipt)
+  router.get("/reports",c.need("reports.view"),c.reports)
+  router.get("/reports.csv",c.need("reports.view"),c.reportsCsv)
   router.get("/fleet",c.need("fleet.view"),c.fleet)
   router.post("/fleet",c.need("fleet.manage"),c.addVehicle)
   router.get("/fleet/mine",c.need("fleet.report"),c.myVehicle)

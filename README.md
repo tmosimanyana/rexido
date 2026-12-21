@@ -108,11 +108,24 @@ Keep tracking codes private. They are bearer identifiers for public status and p
 - Who can do what: Transport and Operations Managers add and edit vehicles, allocate drivers, record anything, resolve issues and update driving licences. Directors and Finance can view the fleet. Drivers see only their own vehicle ("My vehicle"), where they can log fuel, odometer readings and problems. Every change is in the audit log.
 - Not built yet: fuel cards or receipts as photos, trip logs per job, and service intervals that reset automatically. After a service, set the next service date or kilometres on the vehicle.
 
-## 9. Advertisements
+## 9. Reports
+
+- /staff/reports is for staff with the reports permission (Director, Operations Manager, Branch Manager and Finance). Choose this month, last month, the last 30 days, this year, or any range up to two years. Dates use Botswana time.
+- It shows:
+  - bookings: count, charged weight and value (cancelled parcels have no value), by zone, by current status and per day
+  - problems and returns recorded in the period, and any still open
+  - deliveries: how many, the average time from booking to delivery, and how many took the same day, next day, 2–3 days, 4–7 days or longer
+  - work per person: collections and deliveries recorded by each staff member, and each driver's jobs today
+  - money (needs invoices permission): invoices and real receipts by month, and today's outstanding total. Void invoices and test receipts are not counted.
+  - fleet costs (needs fleet permission): fuel litres and cost, and other running costs, per vehicle
+- "Download parcels as a spreadsheet" gives a CSV that opens in Excel: tracking number, booking date, zone, weights, price, status, payment, open issue, driver, invoice and delivery date. It has no customer names, phone numbers or addresses. Each download is written to the audit log.
+- There is no on-time delivery rate yet, because Rexido has not set delivery time targets per zone.
+
+## 10. Advertisements
 
 The home page includes Rexido's bulk and business service promotion. Customers can submit advertisements through Advertise. Staff can review enquiries and publish their own promotions or third-party sponsored advertisements, with an optional HTTPS destination link. All sponsored ads are clearly labelled. Staff may hide/show previously published ads. Advertising charges and payment terms are not supplied, so no invented ad prices or automatic ad billing are included.
 
-## 10. Orange Money: test mode versus real payments
+## 11. Orange Money: test mode versus real payments
 
 Default PAYMENT_MODE=demo demonstrates the workflow and marks test payment records as such. It does **not** make any Orange Money API call or transfer funds. The app refuses demo mode when NODE_ENV=production.
 
@@ -132,13 +145,13 @@ Official sources:
 - Merchant payment / DuelaEasy instructions: https://www.orange.co.bw/en/merchant-payment-duelaeasy.html
 - Request Web Payment merchant access: https://developer.orange.com/products/payment/apply-orange-money/
 
-## 11. Before going live
+## 12. Before going live
 
 The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
-## 12. Visual and usability tests
+## 13. Visual and usability tests
 
 Test the actual site on mobile and desktop browser widths, and use WAVE in your own browser for the final accessibility check. The project includes semantic page headings, labelled forms, alternative text, keyboard focus, external mobile-first CSS and accessible foreground/background choices. The test suite checks core workflow and input constraints.
 
