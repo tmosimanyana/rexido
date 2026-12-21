@@ -45,7 +45,7 @@ npm test
 - views/partials: head, header, navigation, and footer, just like the CSE Motors project.
 - views: home, services, booking, tracking, payment, about, enquiries, and staff views.
 - public/css/styles.css: all external CSS, default mobile styles with one larger-screen media query, plus media="screen" in the head link.
-- public/images/courier-hero.webp: illustrative AI-generated generic courier photograph. It is not a photograph of verified Rexido personnel or vehicles; replace it with approved company photography when available.
+- public/images/rexido-logo.webp and public/images/rexido-hero.webp: the supplied official-style Rexido artwork, preserved without cropping or editing. The hero displays the entire billboard and repeats its advertised phone, WhatsApp, email and location in selectable text. The artwork is promotional and does not independently establish ownership of the illustrated aircraft or van.
 - routes, controllers, models: separate request routes, application logic and data access.
 - data/rates.json: all 60 half-kilogram rows and three zone rates, transcribed from the provided Rexido Couriers domestic price list without changing values.
 - data/rexido.sqlite: generated on first start. It contains booking, customer details, tracking events, payment references, ads, staff sessions and enquiries. Keep it private and backed up.
@@ -91,7 +91,7 @@ Official sources:
 
 ## 6. Before going live
 
-The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add staff individual accounts and roles, account recovery, comprehensive audit logs, notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The site's locality is Molepolole, Botswana.
+The project is a working development MVP, not a full production compliance or security audit. Confirm business service area, public contact details, merchant code, zone mapping, payment reconciliation procedures and terms with the business. Add staff individual accounts and roles, account recovery, comprehensive audit logs, notifications, privacy/retention policies, backups, monitoring and robust deployment security before public use. Use HTTPS and ensure the database is not accessible through the web server; persist data outside the ephemeral deployment filesystem. Only public-facing business facts were used; share certificates, constitution, private shareholders, bank address letter and business registration identifiers were not published. The business contact details and address are now reproduced from the supplied public promotional billboard.
 
 Source documents used: Rexido Couriers domestic courier and parcel price list (all rates, terms and service offerings), incorporation certificate (company name and incorporation date), and proof of business address (town / country only). Statutory records are not bundled.
 
@@ -104,3 +104,5 @@ Development checks completed in the build environment:
 - All 6 public pages rendered at 320, 390, 768 and 1280px without horizontal overflow or broken images.
 - axe-core WCAG 2/2.1 A and AA checks returned zero violations on the public pages at 390/1280px and on populated tracking, payment and staff dashboard pages at 320/1280px. This does not replace manual WAVE testing or an accessibility audit.
 - The real merchant payment flow was tested only with an in-memory simulated reference, not with a real Orange Money account.
+
+Branding update: the original generic courier illustration has been replaced by the supplied Rexido artwork; all backend functions and configuration are unchanged. Use pnpm install, pnpm run dev and pnpm test if you prefer pnpm.
