@@ -2,15 +2,20 @@
   <div>
     <a class="footer-brand" href="/">Rexido Couriers</a>
     <p>Moving Parcels. Connecting People. Delivering Trust.</p>
+    <p>&copy; <%= year %> <%= company.name %>.</p>
   </div>
-  <div class="footer-links">
-    <a href="/services">Services &amp; pricing</a>
-    <a href="/track">Track parcel</a>
+  <nav class="footer-links" aria-label="More information">
+    <a href="/faqs">FAQs</a>
+    <a href="/claims">Complaints &amp; claims</a>
+    <a href="/policies">Policies</a>
+    <a href="/international">International shipping</a>
+    <a href="/careers">Careers</a>
     <a href="/special-quote">Special quote</a>
     <a href="/advertise">Advertising</a>
-  </div>
-  <div>
-    <p>Molepolole, Botswana</p>
-    <p>&copy; <%= year %> Rexido Couriers (Pty) Ltd.</p>
-  </div>
+  </nav>
+  <address class="footer-contact">
+    <p><%= company.address %></p>
+    <p><% company.phones.forEach((p,i)=>{ %><%= i ? " · " : "" %><a href="tel:<%= p.tel %>"><%= p.label %></a><% }) %></p>
+    <p><a href="mailto:<%= company.email %>"><%= company.email %></a></p>
+  </address>
 </footer>

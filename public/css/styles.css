@@ -180,15 +180,21 @@ summary { cursor: pointer; font-weight: 700; color: var(--teal-dark); padding: .
 .site-footer a { color: white; }
 .site-footer p { margin: .25rem 0; }
 .footer-brand { font-size: 1.2rem; font-weight: 800; text-decoration: none; }
-.footer-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.footer-links { display: flex; flex-wrap: wrap; align-content: start; gap: .5rem 1rem; }
+.footer-contact { font-style: normal; }
+.zone-table { max-width: 40rem; }
+.faq-list details { border: 1px solid var(--line); border-radius: .4rem; padding: .6rem .8rem; margin-bottom: .6rem; background: white; }
+.faq-list details p { margin: .6rem .25rem .25rem; }
+.policy-index ul { columns: 2 12rem; }
+.policy { scroll-margin-top: 1rem; }
 
 @media screen and (min-width: 800px) {
   #wrapper { width: 94%; max-width: 1180px; margin: 1.4rem auto; border: 1px solid #c5d2d9; border-radius: .65rem; overflow: hidden; min-height: 0; }
   #main-content { padding: 1.6rem 2rem 2rem; }
   #top-header { padding: 1.25rem 2rem; }
   #wrapper > nav ul { padding: .25rem 1.5rem; }
-  #wrapper > nav li { flex: 1 1 0; }
-  #wrapper > nav a { padding: .8rem .4rem; font-size: .96rem; }
+  #wrapper > nav li { flex: 1 1 auto; }
+  #wrapper > nav a { padding: .75rem .45rem; font-size: .9rem; }
   .brand-logo { width: 92px; }
   .wordmark { font-size: 2.1rem; }
   .brand-sub { font-size: .75rem; }

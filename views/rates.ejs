@@ -1,9 +1,9 @@
-<div class="page-intro"><p class="eyebrow">SERVICES &amp; RATES</p><h1>Calculate your delivery price</h1><p>All rates are in Botswana pula. Standard parcels are billed in 0.5 kg increments, up to 30 kg.</p></div>
+<div class="page-intro"><p class="eyebrow">CALCULATE DELIVERY COSTS</p><h1>Calculate your delivery price</h1><p>All rates are in Botswana pula. Standard parcels are billed in 0.5 kg increments, up to 30 kg.</p></div>
 <div class="two-column">
   <section class="panel" aria-labelledby="calculator-title">
     <h2 id="calculator-title">Parcel calculator</h2>
     <% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
-    <form method="get" action="/services" class="stack-form">
+    <form method="get" action="/rates" class="stack-form">
       <label for="weight">Actual parcel weight (kg)</label>
       <input id="weight" name="weight" type="number" min="0.001" max="30" step="0.001" required value="<%= values.weight %>" placeholder="e.g. 2.3">
       <label for="zone">Delivery zone</label>

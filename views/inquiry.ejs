@@ -1,12 +1,2 @@
 <div class="page-intro"><p class="eyebrow"><%= kind==="advertising"?"ADVERTISING":"SPECIAL QUOTATIONS" %></p><h1><%= kind==="advertising"?"Advertise your business with Rexido":"Request a tailored courier quotation" %></h1><p><%= kind==="advertising"?"Submit your advertising enquiry for staff review. Ads are published only after an arrangement is agreed.":"Tell us about bulk deliveries, regular collections, oversized parcels or special handling." %></p></div>
-<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
-<form class="panel stack-form narrow" method="post" action="/inquiry/<%= kind==="advertising"?"advertising":"quote" %>">
-  <input type="hidden" name="_csrf" value="<%= csrf %>">
-  <label for="name">Your name</label><input id="name" name="name" required maxlength="100" value="<%= values.name || '' %>" autocomplete="name">
-  <label for="business">Business name (optional)</label><input id="business" name="business" maxlength="120" value="<%= values.business || '' %>" autocomplete="organization">
-  <label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email">
-  <label for="message"><%= kind==="advertising"?"Tell us about your proposed advertisement":"Tell us about your delivery needs" %></label>
-  <textarea id="message" name="message" required rows="6" maxlength="1200"><%= values.message || '' %></textarea>
-  <p class="hint">Your request is stored for Rexido staff to review. It will not be published automatically.</p>
-  <button class="button primary" type="submit">Submit enquiry</button>
-</form>
+<%- include("partials/enquiry-form", {messageLabel: kind==="advertising"?"Tell us about your proposed advertisement":"Tell us about your delivery needs", submitLabel:"Submit enquiry"}) %>

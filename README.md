@@ -43,7 +43,8 @@ npm test
 - app.js: Express configuration, static public files, EJS layout, middleware and routing.
 - views/layouts/layout.ejs: single HTML5 document wrapper.
 - views/partials: head, header, navigation, and footer, just like the CSE Motors project.
-- views: home, services, booking, tracking, payment, about, enquiries, and staff views.
+- views: home, about, services, rates calculator (/rates), delivery zones, branches, business accounts, contact, international, careers, FAQs, complaints & claims, policies, booking, tracking, payment, enquiries, and staff views. Content marked "to be confirmed" or "being finalised" is waiting on Rexido's approved details.
+- models/company.js: the public address, phone numbers and email, used by the footer, contact and branches pages.
 - public/css/styles.css: all external CSS, default mobile styles with one larger-screen media query, plus media="screen" in the head link.
 - public/images/rexido-logo.webp and public/images/rexido-hero.webp: the supplied official-style Rexido artwork, preserved without cropping or editing. The hero displays the entire billboard and repeats its advertised phone, WhatsApp, email and location in selectable text. The artwork is promotional and does not independently establish ownership of the illustrated aircraft or van.
 - routes, controllers, models: separate request routes, application logic and data access.

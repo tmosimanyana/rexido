@@ -1,0 +1,18 @@
+<div class="page-intro"><p class="eyebrow">CONTACT US</p><h1>Get in touch</h1><p>Call, WhatsApp or email us, or send a message using the form below.</p></div>
+
+<div class="two-column">
+  <section class="panel" aria-labelledby="contact-details-title">
+    <h2 id="contact-details-title">Contact details</h2>
+    <dl class="key-values">
+      <div><dt>Phone</dt><dd><% company.phones.forEach((p,i)=>{ %><%= i ? ", " : "" %><a href="tel:<%= p.tel %>"><%= p.label %></a><% }) %></dd></div>
+      <div><dt>WhatsApp</dt><dd><a href="<%= company.whatsapp.url %>"><%= company.whatsapp.label %></a></dd></div>
+      <div><dt>Email</dt><dd><a href="mailto:<%= company.email %>"><%= company.email %></a></dd></div>
+      <div><dt>Address</dt><dd><%= company.address %></dd></div>
+    </dl>
+    <p class="hint">Asking about a parcel? Include your tracking number. Never send us your Orange Money PIN.</p>
+  </section>
+  <section aria-labelledby="contact-form-title">
+    <h2 id="contact-form-title">Send us a message</h2>
+    <%- include("partials/enquiry-form", {messageLabel:"Your message"}) %>
+  </section>
+</div>

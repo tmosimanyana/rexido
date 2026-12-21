@@ -60,11 +60,20 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
   const get=url=>request(url)
   const post=(url,data,extra={})=>request(url,{method:"POST",data,...extra})
   try {
-    for(const url of ["/","/services","/book","/track","/about","/advertise","/special-quote","/staff/login"]){
+    for(const url of ["/","/about","/services","/rates","/zones","/branches","/business","/contact","/international","/careers","/faqs","/claims","/policies","/book","/track","/advertise","/special-quote","/staff/login"]){
       const {response,html}=await get(url);assert.equal(response.status,200,url);assert.match(html,/media="screen"/);assert.match(html,/<h1[ >]/)
+      assert.match(html,/href="\/rates"[^>]*>Calculate Delivery Costs/,url);assert.match(html,/Plot 16981, Molepolole/,url)
     }
-    assert.equal((await get("/services?weight=2.3&zone=2")).response.status,200)
-    assert.match((await get("/services?weight=2.3&zone=2")).html,/P109\.00/)
+    assert.equal((await get("/rates?weight=2.3&zone=2")).response.status,200)
+    assert.match((await get("/rates?weight=2.3&zone=2")).html,/P109\.00/)
+    const oldQuote=await get("/services?weight=2.3&zone=2")
+    assert.equal(oldQuote.response.status,301);assert.equal(oldQuote.response.headers.get("location"),"/rates?weight=2.3&zone=2")
+    const enquiry={name:"Example customer",business:"",email:"person@example.test"}
+    assert.equal((await post("/inquiry/contact",{...enquiry,message:"General contact question"})).response.status,201)
+    assert.equal((await post("/inquiry/complaint",{...enquiry,message:"Damaged parcel report"})).response.status,201)
+    const badClaim=await post("/inquiry/complaint",{...enquiry,email:"not-an-email",message:"x"})
+    assert.equal(badClaim.response.status,400);assert.match(badClaim.html,/Submit a complaint or claim/)
+    assert.equal((await post("/inquiry/unknown",{...enquiry,message:"x"})).response.status,404)
     assert.equal((await get("/staff")).response.status,303)
     assert.equal((await post("/book",sample,{includeCsrf:false})).response.status,403)
     const booked=await post("/book",sample)
@@ -86,7 +95,8 @@ test("full Express EJS flow: browse, book, sign in, confirm, demo payment, track
     assert.match((await get("/")).html,/Sample sponsor/)
     assert.equal((await post("/staff/ads",{kind:"sponsored",title:"Unsafe link",description:"Must not publish",url:"javascript:alert(1)"})).response.status,400)
     assert.equal((await post("/inquiry/advertising",{name:"Example customer",business:"Test business",email:"person@example.test",message:"Request a sponsored placement"})).response.status,201)
-    assert.match((await get("/staff")).html,/Request a sponsored placement/)
+    const staffView=(await get("/staff")).html
+    assert.match(staffView,/Request a sponsored placement/);assert.match(staffView,/complaint or claim/);assert.match(staffView,/Damaged parcel report/)
     assert.equal((await post("/staff/logout",{})).response.status,303)
     assert.equal((await get("/staff")).response.status,303)
   } finally {await new Promise(resolve=>server.close(resolve));store.db.close()}

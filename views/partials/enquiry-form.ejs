@@ -1,0 +1,11 @@
+<% if(error){ %><p class="error" role="alert"><%= error %></p><% } %>
+<form class="panel stack-form narrow" method="post" action="/inquiry/<%= formKey %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label for="name">Your name</label><input id="name" name="name" required maxlength="100" value="<%= values.name || '' %>" autocomplete="name">
+  <label for="business">Business name (optional)</label><input id="business" name="business" maxlength="120" value="<%= values.business || '' %>" autocomplete="organization">
+  <label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email">
+  <label for="message"><%= messageLabel %></label>
+  <textarea id="message" name="message" required rows="6" maxlength="1200"><%= values.message || '' %></textarea>
+  <p class="hint">Your message is stored for Rexido staff to review. It will not be published.</p>
+  <button class="button primary" type="submit"><%= typeof submitLabel !== "undefined" ? submitLabel : "Send message" %></button>
+</form>

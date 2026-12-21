@@ -11,14 +11,33 @@ function makePublic(store,config) {
   const getString=x=>typeof x==="string"?x:""
   const quoteForm=(query)=>({weight:getString(query.weight),zone:getString(query.zone)||"1"})
   const viewBook=(res,values,error=null,status=200)=>res.status(status).render("book",{title:"Book a parcel",values,error})
+  // Enquiry forms: URL key -> stored kind, the view that hosts the form, and its page title.
+  const FORMS={
+    advertising:{kind:"advertising",view:"inquiry",title:"Advertise with Rexido"},
+    quote:{kind:"courier quote",view:"inquiry",title:"Request a special quote"},
+    contact:{kind:"general enquiry",view:"contact",title:"Contact us"},
+    complaint:{kind:"complaint or claim",view:"claims",title:"Complaints and claims"}
+  }
+  const formPage=(key)=>(req,res)=>{const f=FORMS[key];res.render(f.view,{title:f.title,kind:f.kind,formKey:key,values:{},error:null})}
+  const staticPage=(view,title)=>(req,res)=>res.render(view,{title})
   return {
+    servicesInfo:staticPage("services","Our services"),
+    zones:staticPage("zones","Delivery zones"),
+    branches:staticPage("branches","Branches and hubs"),
+    business:staticPage("business","Business accounts"),
+    international:staticPage("international","International shipping"),
+    careers:staticPage("careers","Careers"),
+    faqs:staticPage("faqs","Frequently asked questions"),
+    policies:staticPage("policies","Policies"),
+    contact:formPage("contact"),
+    claims:formPage("complaint"),
     home(req,res) {
       res.render("index",{title:"Domestic courier and parcels",ads:store.activeAds()})
     },
-    services(req,res) {
+    rates(req,res) {
       const values=quoteForm(req.query); let result=null,error=null
       if(req.query.weight!==undefined) { try{ result=quote(values.weight,values.zone) }catch(e){error=e.message} }
-      res.status(error?400:200).render("services",{title:"Services and pricing",rows,values,result,error})
+      res.status(error?400:200).render("rates",{title:"Calculate delivery costs",rows,values,result,error})
     },
     about(req,res){res.render("about",{title:"About Rexido Couriers"})},
     book(req,res){ viewBook(res,quoteForm(req.query)) },
@@ -53,15 +72,16 @@ function makePublic(store,config) {
         res.status(400).render("payment",{title:"Orange Money payment",parcel,mode:config.paymentMode,merchantCode:config.merchantCode,error:e.message})
       }
     },
-    advertise(req,res){res.render("inquiry",{title:"Advertise with Rexido",kind:"advertising",values:{},error:null})},
-    corporate(req,res){res.render("inquiry",{title:"Request a special quote",kind:"courier quote",values:{},error:null})},
-    inquiry(req,res) {
-      const kind=req.params.kind==="advertising"?"advertising":"courier quote"
+    advertise:formPage("advertising"),
+    corporate:formPage("quote"),
+    inquiry(req,res,next) {
+      const key=req.params.kind, f=Object.hasOwn(FORMS,key)?FORMS[key]:null
+      if(!f) return next()
       try {
-        store.createInquiry({kind,name:field(req.body.name,"Name",100),business:field(req.body.business,"Business",120,true),email:email(req.body.email),message:field(req.body.message,"Message",1200)})
+        store.createInquiry({kind:f.kind,name:field(req.body.name,"Name",100),business:field(req.body.business,"Business",120,true),email:email(req.body.email),message:field(req.body.message,"Message",1200)})
         res.status(201).render("message",{title:"Request received",heading:"Thank you. Your request has been received.",message:"Rexido staff can now review your request and respond using the email you supplied.",link:"/",linkText:"Return home"})
       } catch(e) {
-        res.status(400).render("inquiry",{title:kind==="advertising"?"Advertise with Rexido":"Request a special quote",kind,values:req.body,error:e.message})
+        res.status(400).render(f.view,{title:f.title,kind:f.kind,formKey:key,values:req.body,error:e.message})
       }
     }
   }

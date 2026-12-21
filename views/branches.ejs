@@ -1,0 +1,19 @@
+<div class="page-intro"><p class="eyebrow">BRANCHES &amp; HUBS</p><h1>Our branches and hubs</h1><p>Find a Rexido office or collection point near you.</p></div>
+
+<div class="two-column">
+  <section class="panel" aria-labelledby="head-office-title">
+    <h2 id="head-office-title">Head office – Molepolole</h2>
+    <dl class="key-values">
+      <div><dt>Address</dt><dd><%= company.address %></dd></div>
+      <div><dt>Phone</dt><dd><% company.phones.forEach((p,i)=>{ %><%= i ? ", " : "" %><a href="tel:<%= p.tel %>"><%= p.label %></a><% }) %></dd></div>
+      <div><dt>WhatsApp</dt><dd><a href="<%= company.whatsapp.url %>"><%= company.whatsapp.label %></a></dd></div>
+      <div><dt>Email</dt><dd><a href="mailto:<%= company.email %>"><%= company.email %></a></dd></div>
+      <div><dt>Opening hours</dt><dd>To be confirmed</dd></div>
+    </dl>
+  </section>
+  <section class="panel" aria-labelledby="network-title">
+    <h2 id="network-title">Other branches and collection points</h2>
+    <p>New branches, hubs and collection points will be listed here as they open, with their addresses and opening hours.</p>
+    <p>Until then, <a href="/book">book a collection online</a> and we will collect from your address.</p>
+  </section>
+</div>

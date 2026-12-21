@@ -3,6 +3,7 @@ const expressLayouts=require("express-ejs-layouts")
 const path=require("node:path")
 const {createStore,STAGES}=require("./models/store")
 const {money}=require("./models/rates")
+const company=require("./models/company")
 const {headers,csrf}=require("./utilities/security")
 const {makePublic}=require("./controllers/publicController")
 const {makeStaff}=require("./controllers/staffController")
@@ -31,6 +32,7 @@ function createApp(options={}) {
   app.use(express.urlencoded({extended:false,limit:"15kb"}))
   app.use((req,res,next)=>{
     res.locals.money=money
+    res.locals.company=company
     res.locals.stages=STAGES
     res.locals.path=req.path
     res.locals.year=new Date().getFullYear()
